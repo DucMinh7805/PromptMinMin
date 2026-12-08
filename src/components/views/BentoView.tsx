@@ -210,13 +210,13 @@ export function BentoView(props: WorkspaceViewProps) {
   return (
     <div className="h-[100dvh] flex flex-col bg-[#FAF8F5] text-[#2B2523] overflow-hidden">
       {/* Top Bar */}
-      <header className="h-14 px-4 sm:px-6 bg-white border-b border-[#EFEAE4] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2.5">
+      <header className="h-14 px-2.5 sm:px-6 bg-white border-b border-[#EFEAE4] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenu(true)}
             aria-label="Menu"
-            className="lg:hidden p-1.5 rounded-lg text-[#6E625B] hover:bg-[#FAF6F1]"
+            className="lg:hidden p-1.5 rounded-lg text-[#6E625B] hover:bg-[#FAF6F1] shrink-0"
           >
             <List size={18} />
           </button>
@@ -246,16 +246,31 @@ export function BentoView(props: WorkspaceViewProps) {
           )}
         </div>
 
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.96 }}
-          onClick={onOpenCreate}
-          className="h-9.5 px-4 rounded-full bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(244,63,94,0.25)] cursor-pointer"
-        >
-          <Plus size={15} weight="bold" />
-          <span>Tạo Prompt</span>
-        </motion.button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {config.mode === 'gas' && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={onSync}
+              aria-label="Đồng bộ Sheet"
+              title="Đồng bộ Sheet"
+              className="lg:hidden p-2 rounded-full bg-[#FAF6F1] hover:bg-[#EFE6DC] text-[#5C514B] cursor-pointer"
+            >
+              <ArrowsClockwise size={15} className={syncing ? 'animate-spin' : ''} />
+            </button>
+          )}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={onOpenCreate}
+            className="h-9 px-3 sm:px-4 rounded-full bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(244,63,94,0.25)] cursor-pointer"
+          >
+            <Plus size={15} weight="bold" />
+            <span className="sm:hidden">Mới</span>
+            <span className="hidden sm:inline">Tạo Prompt</span>
+          </motion.button>
+        </div>
       </header>
 
       <div className="flex-1 min-h-0 flex">

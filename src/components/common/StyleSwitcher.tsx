@@ -29,7 +29,7 @@ export function StyleSwitcher({ value, onChange }: StyleSwitcherProps) {
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`relative px-2.5 sm:px-3 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`relative px-2 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 transition cursor-pointer ${
               active ? 'text-[#2B2523]' : 'text-[#7A6F68] hover:text-[#2B2523]'
             }`}
           >

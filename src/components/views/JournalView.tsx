@@ -286,23 +286,35 @@ export function JournalView(props: WorkspaceViewProps) {
   return (
     <div className="h-[100dvh] flex flex-col bg-[#FBF7F4] text-[#2B2523] overflow-hidden">
       {/* Top Bar with Style Switcher */}
-      <header className="h-13 px-4 bg-[#FFFDFB] border-b border-[#EFE5DD] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
+      <header className="h-13 px-2.5 sm:px-4 bg-[#FFFDFB] border-b border-[#EFE5DD] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenu(true)}
             aria-label="Mở menu"
-            className="lg:hidden p-1.5 rounded-lg text-[#6E625B] hover:bg-[#F7EFEA]"
+            className="lg:hidden p-1.5 rounded-lg text-[#6E625B] hover:bg-[#F7EFEA] shrink-0"
           >
             <List size={18} />
           </button>
-          <span className="text-xs font-medium text-[#8A7E77] hidden sm:inline">
+          <span className="text-xs font-medium text-[#8A7E77] hidden md:inline shrink-0">
             Phong cách:
           </span>
           <StyleSwitcher value={uiStyle} onChange={onChangeStyle} />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {config.mode === 'gas' && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={onSync}
+              aria-label="Đồng bộ Sheet"
+              title="Đồng bộ Sheet"
+              className="lg:hidden p-1.5 rounded-full bg-[#F7EFEA] hover:bg-[#EFE3DC] text-[#5C514B] cursor-pointer"
+            >
+              <ArrowsClockwise size={15} className={syncing ? 'animate-spin' : ''} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenPalette}
@@ -318,10 +330,11 @@ export function JournalView(props: WorkspaceViewProps) {
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={onOpenCreate}
-            className="px-3.5 py-1.5 rounded-full bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-[0_2px_8px_rgba(244,63,94,0.25)] cursor-pointer"
+            className="px-2.5 sm:px-3.5 py-1.5 rounded-full bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-[0_2px_8px_rgba(244,63,94,0.25)] cursor-pointer"
           >
             <Plus size={14} weight="bold" />
-            <span>Tạo Prompt</span>
+            <span className="sm:hidden">Mới</span>
+            <span className="hidden sm:inline">Tạo Prompt</span>
           </motion.button>
         </div>
       </header>
@@ -508,14 +521,47 @@ export function JournalView(props: WorkspaceViewProps) {
                     {selectedPrompt.id}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                        copiedId === selectedPrompt.id
+                          ? 'bg-[#2563EB] text-white'
+                          : 'bg-[#FFE4EA] text-[#BE123C] hover:bg-[#FECDD6]'
+                      }`}
+                    >
+                      {copiedId === selectedPrompt.id ? (
+                        <Check size={13} weight="bold" />
+                      ) : (
+                        <CopySimple size={13} />
+                      )}
+                      <span>{copiedId === selectedPrompt.id ? 'Đã chép' : 'Sao chép'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTogglePin(selectedPrompt.id)}
+                      aria-label="Yêu thích"
+                      className={`p-1.5 rounded-lg transition cursor-pointer ${
+                        pinnedSet.has(selectedPrompt.id)
+                          ? 'bg-[#FFE4EA] text-[#E11D48]'
+                          : 'text-[#6E625B] hover:bg-[#F7EFEA]'
+                      }`}
+                    >
+                      <Heart
+                        size={14}
+                        weight={pinnedSet.has(selectedPrompt.id) ? 'fill' : 'regular'}
+                      />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onOpenEdit(selectedPrompt)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs text-[#6E625B] hover:bg-[#F7EFEA] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-[#6E625B] hover:bg-[#F7EFEA] cursor-pointer"
                     >
                       <PencilSimple size={14} />
-                      Sửa
+                      <span className="hidden sm:inline">Sửa</span>
                     </button>
                     {!confirmDelete ? (
                       <button

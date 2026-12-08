@@ -68,6 +68,7 @@ export function EditorialView(props: WorkspaceViewProps) {
   } = props;
 
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [mobileReader, setMobileReader] = useState(false);
   const [varValues, setVarValues] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -157,6 +158,7 @@ export function EditorialView(props: WorkspaceViewProps) {
                     setVarValues({});
                     setConfirmDelete(false);
                     setMobileMenu(false);
+                    setMobileReader(true);
                   }}
                   className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[12.5px] transition cursor-pointer flex items-center gap-2 ${
                     active
@@ -212,21 +214,21 @@ export function EditorialView(props: WorkspaceViewProps) {
   return (
     <div className="h-[100dvh] flex flex-col bg-[#FDFBF7] text-[#1E293B] overflow-hidden">
       {/* Header */}
-      <header className="h-14 px-4 sm:px-6 bg-[#FDFBF7] border-b border-[#EAE1D5] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
+      <header className="h-14 px-2.5 sm:px-6 bg-[#FDFBF7] border-b border-[#EAE1D5] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenu(true)}
             aria-label="Mục lục"
-            className="lg:hidden p-1.5 rounded-lg text-[#62584E] hover:bg-[#F3EBE1]"
+            className="lg:hidden p-1.5 rounded-lg text-[#62584E] hover:bg-[#F3EBE1] shrink-0"
           >
             <List size={18} />
           </button>
-          <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             <span className="w-7 h-7 rounded-lg bg-[#C2410C] text-white font-editorial font-bold text-sm flex items-center justify-center">
               K
             </span>
-            <span className="font-editorial text-lg font-semibold text-[#1E293B] hidden sm:inline">
+            <span className="font-editorial text-lg font-semibold text-[#1E293B] hidden xl:inline">
               Kho Prompt Y Khoa
             </span>
           </div>
@@ -256,28 +258,43 @@ export function EditorialView(props: WorkspaceViewProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {config.mode === 'gas' && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={onSync}
+              aria-label="Đồng bộ Sheet"
+              title="Đồng bộ Sheet"
+              className="lg:hidden p-1.5 rounded-lg bg-white border border-[#E5DACB] text-[#524940] cursor-pointer"
+            >
+              <ArrowsClockwise size={14} className={syncing ? 'animate-spin' : ''} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleOnlyPinned}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+            aria-label="Đã lưu"
+            className={`px-2 sm:px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
               onlyPinned
                 ? 'bg-[#C2410C] border-[#C2410C] text-white'
                 : 'bg-white border-[#E5DACB] text-[#524940] hover:bg-[#FAF7F2]'
             }`}
           >
             <BookmarkSimple size={14} weight={onlyPinned ? 'fill' : 'regular'} />
-            <span>Đã lưu ({pinnedCount})</span>
+            <span className="hidden sm:inline">Đã lưu</span>
+            <span>({pinnedCount})</span>
           </button>
 
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={onOpenCreate}
-            className="px-3.5 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus size={14} weight="bold" />
-            <span>Viết mới</span>
+            <span className="sm:hidden">Mới</span>
+            <span className="hidden sm:inline">Viết mới</span>
           </motion.button>
         </div>
       </header>
@@ -291,8 +308,80 @@ export function EditorialView(props: WorkspaceViewProps) {
           </div>
         )}
 
-        {/* Reading Sheet */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8">
+        {/* Reading Sheet + Mobile Article Index */}
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-8">
+          {/* Mobile Search & Article Picker */}
+          <div className="lg:hidden max-w-3xl mx-auto mb-4 space-y-2.5">
+            <div className="relative">
+              <MagnifyingGlass
+                size={14}
+                className="text-[#9A8F82] absolute left-3 top-1/2 -translate-y-1/2"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Tìm kiếm prompt y khoa..."
+                className="w-full h-9 pl-8.5 pr-7 text-xs rounded-lg bg-white border border-[#E5DACB] focus:outline-none focus:border-[#C2410C]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A8F82]"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {mobileReader && selectedPrompt && (
+              <button
+                type="button"
+                onClick={() => setMobileReader(false)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F3EBE1] text-[#62584E] text-xs font-semibold cursor-pointer"
+              >
+                ← Danh sách bài ({filteredPrompts.length})
+              </button>
+            )}
+
+            {!mobileReader && filteredPrompts.length > 0 && (
+              <div className="space-y-2">
+                {filteredPrompts.map((p) => {
+                  const active = selectedPrompt?.id === p.id;
+                  const tags = parseTags(p.tags);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectPrompt(p);
+                        setVarValues({});
+                        setConfirmDelete(false);
+                        setMobileReader(true);
+                      }}
+                      className={`w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                        active
+                          ? 'bg-white border-[#C2410C] shadow-xs'
+                          : 'bg-white border-[#EAE1D5]'
+                      }`}
+                    >
+                      <div className="text-[10px] font-bold tracking-[0.06em] uppercase text-[#C2410C] mb-1">
+                        {tags.slice(0, 2).join(' · ') || 'Lâm sàng'}
+                      </div>
+                      <div className="font-editorial text-base font-semibold text-[#1E293B] line-clamp-1">
+                        {p.title || '(Chưa đặt tên)'}
+                      </div>
+                      <div className="text-xs text-[#62584E] line-clamp-2 mt-1">
+                        {p.prompt_content}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <AnimatePresence mode="wait">
             {!selectedPrompt ? (
               <motion.div
@@ -329,7 +418,9 @@ export function EditorialView(props: WorkspaceViewProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22 }}
-                className="max-w-3xl mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-6 sm:p-10 relative overflow-hidden shadow-[0_2px_16px_rgba(30,41,59,0.03)]"
+                className={`max-w-3xl mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-5 sm:p-10 relative overflow-hidden shadow-[0_2px_16px_rgba(30,41,59,0.03)] ${
+                  !mobileReader && filteredPrompts.length > 0 ? 'hidden lg:block' : ''
+                }`}
               >
                 {/* Vintage anatomical heart sketch top-right */}
                 <div className="absolute right-6 top-5 hidden sm:block">
@@ -337,7 +428,7 @@ export function EditorialView(props: WorkspaceViewProps) {
                 </div>
 
                 {/* Eyebrow + Meta */}
-                <div className="relative z-10 pr-24 space-y-2 pb-6 border-b border-[#EFE7DC]">
+                <div className="relative z-10 sm:pr-24 space-y-2 pb-6 border-b border-[#EFE7DC]">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C]">
                     <span>{activeTags.join(' · ') || 'Lâm sàng'}</span>
                   </div>
@@ -346,18 +437,36 @@ export function EditorialView(props: WorkspaceViewProps) {
                     {selectedPrompt.owner && ` · ${selectedPrompt.owner}`}
                     {selectedPrompt.updated_at && ` · Cập nhật ${selectedPrompt.updated_at.slice(0, 16)}`}
                   </div>
-                  <h1 className="font-editorial text-2xl sm:text-[30px] font-semibold text-[#1E293B] leading-tight pt-1">
+                  <h1 className="font-editorial text-xl sm:text-[30px] font-semibold text-[#1E293B] leading-tight pt-1">
                     {selectedPrompt.title}
                   </h1>
                 </div>
 
                 {/* Template body */}
                 <div className="py-6 space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C]">
                       Mẫu Prompt (Prompt Template)
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
+                        }
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                          copiedId === selectedPrompt.id
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#F3EBE1] text-[#9A3412] hover:bg-[#EADBC8]'
+                        }`}
+                      >
+                        {copiedId === selectedPrompt.id ? (
+                          <Check size={13} weight="bold" />
+                        ) : (
+                          <CopySimple size={13} />
+                        )}
+                        {copiedId === selectedPrompt.id ? 'Đã chép' : 'Sao chép'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => onTogglePin(selectedPrompt.id)}
