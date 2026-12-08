@@ -1,24 +1,30 @@
 {
-  "name": "world-kitchen",
-  "version": "0.8.0",
+  "name": "web",
   "private": true,
+  "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/precache.mjs",
-    "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:e2e": "playwright test",
-    "test:all": "npm test && npm run test:e2e",
-    "test:offline": "npm run build && node scripts/test-offline.mjs"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "@phosphor-icons/react": "^2.1.10",
+    "lucide-react": "^1.89.0",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "@types/node": "^24.0.0",
-    "typescript": "~5.9.3",
-    "vite": "^7.1.12"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
   }
 }
