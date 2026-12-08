@@ -16,7 +16,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { BENTO_PALETTES, copyToClipboard, extractVariables, parseTags } from '../../utils/promptUtils';
-import { BentoSticker, MedicalClipboardDoodle } from '../MedicalStickers';
+import { BentoSticker, EtherealMLogo, MedicalClipboardDoodle } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
@@ -66,9 +66,7 @@ export function BentoView(props: WorkspaceViewProps) {
     <div className="h-full w-[224px] bg-white border-r border-[#EFEAE4] flex flex-col select-none">
       <div className="p-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-[#FFE4EA] text-[#E11D48] flex items-center justify-center">
-            <Heart size={19} weight="fill" />
-          </div>
+          <EtherealMLogo size={36} variant="rose" />
           <div>
             <div className="text-sm font-bold text-[#2B2523]">Kho Prompt</div>
             <div className="text-[11px] text-[#8A7E77]">Thư viện Y khoa</div>
@@ -223,6 +221,9 @@ export function BentoView(props: WorkspaceViewProps) {
           >
             <List size={18} />
           </button>
+          <span className="lg:hidden">
+            <EtherealMLogo size={28} variant="rose" />
+          </span>
           <StyleSwitcher value={uiStyle} onChange={onChangeStyle} />
         </div>
 

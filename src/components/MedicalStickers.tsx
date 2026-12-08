@@ -1,4 +1,104 @@
+import { useId } from 'react';
 import { motion } from 'motion/react';
+
+/**
+ * Ethereal, misty, frosted-glass glowing "M" brand emblem with breathing pastel aura.
+ */
+export function EtherealMLogo({
+  size = 38,
+  variant = 'rose',
+}: {
+  size?: number;
+  variant?: 'rose' | 'editorial';
+}) {
+  const uid = useId().replace(/:/g, '');
+  const strokeGradId = `mStroke-${uid}`;
+  const mistGradId = `mMist-${uid}`;
+  const blurId = `mBlur-${uid}`;
+
+  const c1 = variant === 'editorial' ? '#C2410C' : '#F43F5E';
+  const c2 = variant === 'editorial' ? '#FB7185' : '#A855F7';
+  const c3 = variant === 'editorial' ? '#F59E0B' : '#FB923C';
+
+  return (
+    <motion.div
+      style={{ width: size, height: size }}
+      className="relative inline-flex items-center justify-center shrink-0 select-none"
+      whileHover={{ scale: 1.07 }}
+      transition={{ duration: 0.2 }}
+    >
+      {/* Breathing ethereal misty aura backdrop */}
+      <motion.span
+        aria-hidden="true"
+        animate={{
+          opacity: [0.48, 0.85, 0.48],
+          scale: [0.94, 1.12, 0.94],
+        }}
+        transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+        className={`absolute -inset-1 rounded-2xl blur-md pointer-events-none ${
+          variant === 'editorial'
+            ? 'bg-gradient-to-tr from-[#FDBA74]/55 via-[#FECDD3]/55 to-[#FDE68A]/55'
+            : 'bg-gradient-to-tr from-[#FDA4AF]/60 via-[#DDD6FE]/60 to-[#FED7AA]/60'
+        }`}
+      />
+
+      {/* Frosted glass badge */}
+      <div className="relative w-full h-full rounded-[30%] bg-white/75 backdrop-blur-md border border-white/90 shadow-[0_3px_12px_rgba(244,63,94,0.14)] flex items-center justify-center overflow-hidden">
+        <svg viewBox="0 0 40 40" className="w-[82%] h-[82%]" fill="none">
+          <defs>
+            <linearGradient id={strokeGradId} x1="4" y1="6" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={c1} stopOpacity="0.88" />
+              <stop offset="52%" stopColor={c2} stopOpacity="0.72" />
+              <stop offset="100%" stopColor={c3} stopOpacity="0.86" />
+            </linearGradient>
+            <radialGradient id={mistGradId} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={c2} stopOpacity="0.28" />
+              <stop offset="100%" stopColor={c1} stopOpacity="0" />
+            </radialGradient>
+            <filter id={blurId} x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="2.1" />
+            </filter>
+          </defs>
+
+          <circle cx="20" cy="20" r="16" fill={`url(#${mistGradId})`} />
+
+          {/* Soft blurred echo M layer ("mờ mờ ảo ảo") */}
+          <motion.path
+            d="M8.5 29.5V12.2c0-.9 1.1-1.3 1.7-.6l9.8 11.4 9.8-11.4c.6-.7 1.7-.3 1.7.6v17.3"
+            stroke={`url(#${strokeGradId})`}
+            strokeWidth="4.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            filter={`url(#${blurId})`}
+            animate={{ opacity: [0.35, 0.72, 0.35] }}
+            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+
+          {/* Primary translucent luminous M stroke */}
+          <motion.path
+            d="M8.5 29.5V12.2c0-.9 1.1-1.3 1.7-.6l9.8 11.4 9.8-11.4c.6-.7 1.7-.3 1.7.6v17.3"
+            stroke={`url(#${strokeGradId})`}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            animate={{ opacity: [0.78, 0.98, 0.78] }}
+            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+
+          {/* Tiny floating light mote */}
+          <motion.circle
+            cx="20"
+            cy="9"
+            r="1.4"
+            fill={c1}
+            animate={{ y: [0, -2, 0], opacity: [0.35, 0.9, 0.35] }}
+            transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        </svg>
+      </div>
+    </motion.div>
+  );
+}
 
 /**
  * Animated medical clipboard with floating capsule, beating heart, and looping EKG wave.

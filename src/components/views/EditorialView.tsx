@@ -22,7 +22,7 @@ import {
   parseTags,
   splitPromptTokens,
 } from '../../utils/promptUtils';
-import { EditorialHeartLineArt } from '../MedicalStickers';
+import { EditorialHeartLineArt, EtherealMLogo } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
@@ -236,10 +236,8 @@ export function EditorialView(props: WorkspaceViewProps) {
           >
             <List size={18} />
           </button>
-          <div className="hidden sm:flex items-center gap-2 shrink-0">
-            <span className="w-7 h-7 rounded-lg bg-[#C2410C] text-white font-editorial font-bold text-sm flex items-center justify-center">
-              K
-            </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <EtherealMLogo size={30} variant="editorial" />
             <span className="font-editorial text-lg font-semibold text-[#1E293B] hidden xl:inline">
               Kho Prompt Y Khoa
             </span>

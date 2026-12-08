@@ -12,7 +12,6 @@ import {
   Heartbeat,
   List,
   MagnifyingGlass,
-  Notebook,
   PencilSimple,
   Plus,
   Star,
@@ -29,6 +28,7 @@ import {
   splitPromptTokens,
 } from '../../utils/promptUtils';
 import {
+  EtherealMLogo,
   JournalNotebookDoodle,
   MedicalClipboardDoodle,
   MedicalPotionDoodle,
@@ -128,9 +128,7 @@ export function JournalView(props: WorkspaceViewProps) {
       {/* Brand */}
       <div className="p-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#FFE4EA] text-[#E11D48] flex items-center justify-center shrink-0">
-            <Notebook size={19} weight="duotone" />
-          </div>
+          <EtherealMLogo size={36} variant="rose" />
           <div className="min-w-0">
             <div className="text-sm font-bold text-[#2B2523] truncate">Kho Prompt Y Khoa</div>
             <div className="text-[11px] text-[#8A7E77] truncate">
@@ -308,6 +306,9 @@ export function JournalView(props: WorkspaceViewProps) {
           >
             <List size={18} />
           </button>
+          <span className="lg:hidden">
+            <EtherealMLogo size={28} variant="rose" />
+          </span>
           <span className="text-xs font-medium text-[#8A7E77] hidden md:inline shrink-0">
             Phong cách:
           </span>
