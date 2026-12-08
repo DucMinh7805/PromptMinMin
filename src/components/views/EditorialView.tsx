@@ -15,25 +15,28 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  copyToClipboard,
   extractVariables,
+  formatDisplayDate,
   interpolateVariables,
   parseTags,
+  splitPromptTokens,
 } from '../../utils/promptUtils';
 import { EditorialHeartLineArt } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
 function renderVars(text: string): ReactNode[] {
-  return text.split(/(\{\{\s*[^{}]+?\s*\}\})/g).map((part, idx) =>
-    /^\{\{\s*[^{}]+?\s*\}\}$/.test(part) ? (
+  return splitPromptTokens(text).map((part, idx) =>
+    part.varName ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded bg-[#FDE8E2] text-[#9A3412] font-mono text-[13px]"
       >
-        {part}
+        {part.text}
       </span>
     ) : (
-      <span key={idx}>{part}</span>
+      <span key={idx}>{part.text}</span>
     )
   );
 }
@@ -69,9 +72,17 @@ export function EditorialView(props: WorkspaceViewProps) {
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
+  const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
   const [varValues, setVarValues] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const currentPromptId = selectedPrompt?.id ?? null;
+  if (currentPromptId !== prevPromptId) {
+    setPrevPromptId(currentPromptId);
+    setVarValues({});
+    setConfirmDelete(false);
+  }
 
   const isAll = !onlyPinned && selectedTags.length === 0;
   const activeTags = useMemo(
@@ -88,7 +99,8 @@ export function EditorialView(props: WorkspaceViewProps) {
   );
 
   async function handleCopy(text: string, id: string, label: string) {
-    await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
     setCopiedId(id);
     onCopied(label);
     setTimeout(() => setCopiedId(null), 1500);
@@ -212,7 +224,7 @@ export function EditorialView(props: WorkspaceViewProps) {
   );
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-[#FDFBF7] text-[#1E293B] overflow-hidden">
+    <div className="h-full flex flex-col bg-[#FDFBF7] text-[#1E293B] overflow-hidden">
       {/* Header */}
       <header className="h-14 px-2.5 sm:px-6 bg-[#FDFBF7] border-b border-[#EAE1D5] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -390,26 +402,43 @@ export function EditorialView(props: WorkspaceViewProps) {
                 animate={{ opacity: 1, y: 0 }}
                 className="max-w-3xl mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-8 sm:p-10 relative overflow-hidden"
               >
-                <div className="absolute right-6 top-6 hidden sm:block">
+                <div className="absolute right-3 top-3 sm:right-6 sm:top-5 opacity-45 sm:opacity-100">
                   <EditorialHeartLineArt />
                 </div>
-                <div className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C] mb-2">
-                  Tạp chí Prompt Y Học
+                <div className="relative z-10 max-w-lg">
+                  <div className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C] mb-2">
+                    Tạp chí Prompt Y Học
+                  </div>
+                  <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E293B] mb-3">
+                    {prompts.length === 0
+                      ? 'Lưu trữ & hệ thống hóa các mẫu prompt lâm sàng'
+                      : 'Không tìm thấy prompt khớp bộ lọc'}
+                  </h1>
+                  <p className="text-sm text-[#62584E] leading-relaxed mb-6">
+                    {prompts.length === 0 ? (
+                      <>
+                        Chưa có mẫu prompt nào trong kho. Bạn có thể bấm <strong>Viết mới</strong>{' '}
+                        để tạo bản đầu tiên hoặc dán trực tiếp vào Google Sheet rồi bấm Sync.
+                      </>
+                    ) : (
+                      'Thử đổi từ khóa hoặc xóa bộ lọc đang chọn để xem toàn bộ prompt.'
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={prompts.length === 0 ? onOpenCreate : onSelectAll}
+                    className="px-5 py-2.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    {prompts.length === 0 ? (
+                      <>
+                        <Plus size={15} weight="bold" />
+                        Viết Prompt đầu tiên
+                      </>
+                    ) : (
+                      'Xem tất cả Prompt'
+                    )}
+                  </button>
                 </div>
-                <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#1E293B] mb-3 max-w-lg">
-                  Lưu trữ & hệ thống hóa các mẫu prompt lâm sàng
-                </h1>
-                <p className="text-sm text-[#62584E] leading-relaxed max-w-lg mb-6">
-                  Chưa có mẫu prompt nào trong kho. Bạn có thể bấm <strong>Viết mới</strong> để tạo bản đầu tiên hoặc dán trực tiếp vào Google Sheet rồi bấm Sync.
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenCreate}
-                  className="px-5 py-2.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Plus size={15} weight="bold" />
-                  Viết Prompt đầu tiên
-                </button>
               </motion.div>
             ) : (
               <motion.article
@@ -422,20 +451,21 @@ export function EditorialView(props: WorkspaceViewProps) {
                   !mobileReader && filteredPrompts.length > 0 ? 'hidden lg:block' : ''
                 }`}
               >
-                {/* Vintage anatomical heart sketch top-right */}
-                <div className="absolute right-6 top-5 hidden sm:block">
+                {/* Vintage botanical anatomical heart engraving top-right */}
+                <div className="absolute right-2 top-2 sm:right-6 sm:top-4 opacity-40 sm:opacity-95">
                   <EditorialHeartLineArt />
                 </div>
 
                 {/* Eyebrow + Meta */}
-                <div className="relative z-10 sm:pr-24 space-y-2 pb-6 border-b border-[#EFE7DC]">
+                <div className="relative z-10 pr-24 sm:pr-44 space-y-2 pb-6 border-b border-[#EFE7DC]">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C]">
                     <span>{activeTags.join(' · ') || 'Lâm sàng'}</span>
                   </div>
                   <div className="text-xs text-[#8D8175]">
                     {selectedPrompt.id}
                     {selectedPrompt.owner && ` · ${selectedPrompt.owner}`}
-                    {selectedPrompt.updated_at && ` · Cập nhật ${selectedPrompt.updated_at.slice(0, 16)}`}
+                    {selectedPrompt.updated_at &&
+                      ` · Cập nhật ${formatDisplayDate(selectedPrompt.updated_at)}`}
                   </div>
                   <h1 className="font-editorial text-xl sm:text-[30px] font-semibold text-[#1E293B] leading-tight pt-1">
                     {selectedPrompt.title}

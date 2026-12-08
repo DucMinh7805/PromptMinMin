@@ -18,7 +18,7 @@ import {
   saveUiStyle,
   updatePromptInGas,
 } from './services/gasApi';
-import { formatDateTimeNow, parseTags } from './utils/promptUtils';
+import { copyToClipboard, formatDateTimeNow, parseSortableDate, parseTags } from './utils/promptUtils';
 import { JournalView } from './components/views/JournalView';
 import { BentoView } from './components/views/BentoView';
 import { EditorialView } from './components/views/EditorialView';
@@ -197,7 +197,9 @@ export function App() {
       if (sortMode === 'title_asc') {
         return a.title.localeCompare(b.title, 'vi');
       }
-      return (b.updated_at || '').localeCompare(a.updated_at || '');
+      const dateDiff = parseSortableDate(b.updated_at) - parseSortableDate(a.updated_at);
+      if (dateDiff !== 0) return dateDiff;
+      return b.id.localeCompare(a.id);
     });
   }, [prompts, searchQuery, onlyPinned, pinnedSet, selectedOwner, selectedTags, sortMode]);
 
@@ -221,9 +223,25 @@ export function App() {
 
   function handleToggleTag(tag: string) {
     setOnlyPinned(false);
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
+    setSelectedOwner('');
+    setSelectedTags((prev) => (prev.includes(tag) ? [] : [tag]));
+  }
+
+  function handleToggleOnlyPinned() {
+    setOnlyPinned((prev) => {
+      const next = !prev;
+      if (next) {
+        setSelectedTags([]);
+        setSelectedOwner('');
+      }
+      return next;
+    });
+  }
+
+  function handleSelectOwner(owner: string) {
+    setOnlyPinned(false);
+    setSelectedTags([]);
+    setSelectedOwner((prev) => (prev === owner ? '' : owner));
   }
 
   function handleSelectAll() {
@@ -385,9 +403,9 @@ export function App() {
     tagStats,
     ownerStats,
     onSelectAll: handleSelectAll,
-    onToggleOnlyPinned: () => setOnlyPinned((v) => !v),
+    onToggleOnlyPinned: handleToggleOnlyPinned,
     onToggleTag: handleToggleTag,
-    onSelectOwner: setSelectedOwner,
+    onSelectOwner: handleSelectOwner,
     onSearchChange: setSearchQuery,
     onSortChange: setSortMode,
     onSelectPrompt: (item) => setSelectedId(item.id),
@@ -422,7 +440,7 @@ export function App() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 overflow-hidden">
         {uiStyle === 'journal' && <JournalView {...viewProps} />}
         {uiStyle === 'bento' && <BentoView {...viewProps} />}
         {uiStyle === 'editorial' && <EditorialView {...viewProps} />}
@@ -489,12 +507,18 @@ export function App() {
         canSync={config.mode === 'gas' && Boolean(config.gasUrl)}
         onClose={() => setPaletteOpen(false)}
         onSelectPrompt={(item) => {
+          if (!filteredPrompts.some((p) => p.id === item.id)) {
+            handleSelectAll();
+          }
           setSelectedId(item.id);
           if (uiStyle === 'bento') setDetailModalId(item.id);
         }}
         onCopyPrompt={async (item) => {
-          await navigator.clipboard.writeText(item.prompt_content);
-          showToast('success', `Đã sao chép: ${item.title || item.id}`);
+          const ok = await copyToClipboard(item.prompt_content);
+          showToast(
+            ok ? 'success' : 'error',
+            ok ? `Đã sao chép: ${item.title || item.id}` : 'Trình duyệt chặn truy cập clipboard.'
+          );
         }}
         onCreatePrompt={() => setEditorState({ open: true, mode: 'create' })}
         onSync={() => syncFromGas(config, false)}

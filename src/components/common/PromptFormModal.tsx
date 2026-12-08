@@ -219,7 +219,7 @@ export function PromptFormModal({
                     key={v}
                     className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px]"
                   >
-                    {`{{${v}}}`}
+                    {v}
                   </code>
                 ))}
               </div>

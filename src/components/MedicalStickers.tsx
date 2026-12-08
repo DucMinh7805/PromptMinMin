@@ -244,16 +244,16 @@ export function JournalNotebookDoodle() {
 
 export function BentoSticker({ index }: { index: number }) {
   const kind = index % 5;
+  const cls = 'w-16 h-16 sm:w-[84px] sm:h-[84px] shrink-0 select-none';
 
   if (kind === 0) {
     // Smiling stethoscope with gentle sway + twinkling sparkle
     return (
       <motion.svg
-        width="56"
-        height="56"
         viewBox="0 0 64 64"
         fill="none"
-        animate={{ y: [0, -2, 0] }}
+        className={cls}
+        animate={{ y: [0, -2.5, 0] }}
         transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
         whileHover={{ rotate: [0, -6, 6, 0], scale: 1.08 }}
       >
@@ -295,11 +295,10 @@ export function BentoSticker({ index }: { index: number }) {
     // Kawaii spiral notebook with twinkling stars
     return (
       <motion.svg
-        width="56"
-        height="56"
         viewBox="0 0 64 64"
         fill="none"
-        animate={{ y: [0, -2.5, 0] }}
+        className={cls}
+        animate={{ y: [0, -3, 0] }}
         transition={{ duration: 3.1, repeat: Infinity, ease: 'easeInOut' }}
         whileHover={{ rotate: [0, 5, -4, 0], scale: 1.08 }}
       >
@@ -339,13 +338,12 @@ export function BentoSticker({ index }: { index: number }) {
   }
 
   if (kind === 2) {
-    // Friendly beating heart
+    // Friendly beating anatomical heart
     return (
       <motion.svg
-        width="56"
-        height="56"
         viewBox="0 0 64 64"
         fill="none"
+        className={cls}
         animate={{ scale: [1, 1.07, 1] }}
         transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
       >
@@ -378,11 +376,10 @@ export function BentoSticker({ index }: { index: number }) {
     // Floating cute band-aid
     return (
       <motion.svg
-        width="56"
-        height="56"
         viewBox="0 0 64 64"
         fill="none"
-        animate={{ y: [0, -2.5, 0], rotate: [-2, 2, -2] }}
+        className={cls}
+        animate={{ y: [0, -3, 0], rotate: [-2, 2, -2] }}
         transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
         whileHover={{ rotate: 10, scale: 1.08 }}
       >
@@ -419,11 +416,10 @@ export function BentoSticker({ index }: { index: number }) {
   // Bobbing cute pill capsule
   return (
     <motion.svg
-      width="56"
-      height="56"
       viewBox="0 0 64 64"
       fill="none"
-      animate={{ y: [0, -3, 0], rotate: [0, -4, 0] }}
+      className={cls}
+      animate={{ y: [0, -3.5, 0], rotate: [0, -4, 0] }}
       transition={{ duration: 2.9, repeat: Infinity, ease: 'easeInOut' }}
       whileHover={{ rotate: -12, scale: 1.08 }}
     >
@@ -460,55 +456,91 @@ export function BentoSticker({ index }: { index: number }) {
 export function EditorialHeartLineArt() {
   return (
     <motion.svg
-      width="112"
-      height="112"
-      viewBox="0 0 120 120"
+      viewBox="0 0 180 180"
       fill="none"
-      className="select-none pointer-events-none"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 0.55 }}
+      className="w-32 h-32 sm:w-44 sm:h-44 select-none pointer-events-none"
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 0.72, scale: 1 }}
       transition={{ duration: 0.6 }}
     >
-      <path
-        d="M28 84c-8-14-6-30 5-41M28 84c-12-4-20-14-21-26M92 84c8-14 6-30-5-41M92 84c12-4 20-14 21-26"
-        stroke="#B8AA9B"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M23 54c-4-5-3-11 2-15 5 4 6 10 2 15M97 54c4-5 3-11-2-15-5 4-6 10-2 15"
-        stroke="#B8AA9B"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-      />
+      {/* Subtle sepia paper halo */}
+      <circle cx="90" cy="90" r="72" fill="#F8EFE4" opacity="0.55" />
+
+      {/* Botanical laurel/leaf branches framing left & right */}
+      <g stroke="#B8A490" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M44 134c-16-22-17-50-2-72" />
+        <path d="M35 112c-8-4-13-11-14-18 8 2 13 7 15 14" fill="#F3E7D9" fillOpacity="0.45" />
+        <path d="M31 90c-9-3-14-9-16-16 8 1 13 6 16 13" fill="#F3E7D9" fillOpacity="0.45" />
+        <path d="M38 71c-7-5-10-12-10-19 7 3 11 9 11 16" fill="#F3E7D9" fillOpacity="0.45" />
+
+        <path d="M136 134c16-22 17-50 2-72" />
+        <path d="M145 112c8-4 13-11 14-18-8 2-13 7-15 14" fill="#F3E7D9" fillOpacity="0.45" />
+        <path d="M149 90c9-3 14-9 16-16-8 1-13 6-16 13" fill="#F3E7D9" fillOpacity="0.45" />
+        <path d="M142 71c7-5 10-12 10-19-7 3-11 9-11 16" fill="#F3E7D9" fillOpacity="0.45" />
+      </g>
+
+      {/* Anatomical Heart with subtle living beat */}
       <motion.g
-        animate={{ scale: [1, 1.03, 1] }}
-        transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
-        style={{ transformOrigin: '60px 60px' }}
+        animate={{ scale: [1, 1.032, 1] }}
+        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+        style={{ transformOrigin: '90px 92px' }}
       >
+        {/* Superior vena cava & Aortic arch & Pulmonary branches */}
         <path
-          d="M52 24v12M62 20l-2 15M68 28l-4 10"
-          stroke="#9F8E7E"
-          strokeWidth="1.6"
+          d="M72 44v19M83 34c0-5 7-7 13-5 6 2 8 8 8 16v12"
+          stroke="#9B826D"
+          strokeWidth="2.1"
           strokeLinecap="round"
         />
         <path
-          d="M60 92C42 82 36 66 39 51c2-11 11-16 19-14 4 1 7 4 9 7 4-5 11-6 16-2 7 6 9 18 4 30-5 11-15 17-27 20Z"
-          stroke="#9F8E7E"
-          strokeWidth="1.6"
+          d="M90 29v7M97 30v7M104 33v7"
+          stroke="#9B826D"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+        <path
+          d="M84 56c-8-4-19-3-25 4M104 59c9-4 17-1 22 6"
+          stroke="#A68E79"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+
+        {/* Main myocardium contour */}
+        <path
+          d="M90 140c-22-11-36-33-34-57 1-14 11-23 23-22 6 1 11 4 14 9 5-7 14-9 21-4 11 8 15 24 10 41-5 16-18 28-34 33Z"
+          fill="#FFFDF9"
+          fillOpacity="0.72"
+          stroke="#8E7560"
+          strokeWidth="2.1"
           strokeLinejoin="round"
         />
+
+        {/* Coronary artery & septum engraving lines */}
+        <path
+          d="M92 71c-2 15 1 28 11 42M92 86c-7 5-13 13-16 23M95 97c6 4 12 10 15 18"
+          stroke="#B49782"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M66 96c2 8 6 15 11 21M72 86c1 5 3 10 5 14"
+          stroke="#C8B29F"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+        />
       </motion.g>
+
+      {/* Looping delicate terracotta EKG line */}
       <motion.path
-        d="M24 102h24l4-7 6 14 5-7h33"
+        d="M34 152h36l5-9 8 18 7-11 5 2h51"
         stroke="#C2410C"
-        strokeOpacity="0.65"
-        strokeWidth="1.5"
+        strokeOpacity="0.7"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        transition={{ duration: 2, repeat: Infinity, repeatDelay: 1.4, ease: 'easeInOut' }}
+        transition={{ duration: 2.1, repeat: Infinity, repeatDelay: 1.2, ease: 'easeInOut' }}
       />
     </motion.svg>
   );

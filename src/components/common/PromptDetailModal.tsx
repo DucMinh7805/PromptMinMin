@@ -12,9 +12,11 @@ import {
 } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
 import {
+  copyToClipboard,
   extractVariables,
   interpolateVariables,
   parseTags,
+  splitPromptTokens,
 } from '../../utils/promptUtils';
 import { JournalNotebookDoodle } from '../MedicalStickers';
 
@@ -30,16 +32,16 @@ interface PromptDetailModalProps {
 }
 
 function renderVars(text: string): ReactNode[] {
-  return text.split(/(\{\{\s*[^{}]+?\s*\}\})/g).map((part, idx) =>
-    /^\{\{\s*[^{}]+?\s*\}\}$/.test(part) ? (
+  return splitPromptTokens(text).map((part, idx) =>
+    part.varName ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#FDE68A]/70 text-[#78350F] font-mono text-[13px]"
       >
-        {part}
+        {part.text}
       </span>
     ) : (
-      <span key={idx}>{part}</span>
+      <span key={idx}>{part.text}</span>
     )
   );
 }
@@ -72,7 +74,8 @@ export function PromptDetailModal({
   const hasFilledAny = Object.values(varValues).some((v) => v.trim() !== '');
 
   async function copyText(text: string, mode: 'filled' | 'raw') {
-    await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
     setCopiedMode(mode);
     onCopied(prompt.title || prompt.id);
     setTimeout(() => setCopiedMode(null), 1500);
@@ -197,8 +200,8 @@ export function PromptDetailModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {variables.map((v) => (
                   <div key={v}>
-                    <label className="block text-[11px] font-mono text-[#9A3412] mb-1">
-                      {`{{${v}}}`}
+                    <label className="block text-[11px] font-medium text-[#9A3412] mb-1">
+                      {v}
                     </label>
                     <input
                       type="text"

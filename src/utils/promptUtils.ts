@@ -16,20 +16,74 @@ export function parseTags(tagsStr: string): string[] {
   return result;
 }
 
+const BRACKET_EXCLUDE_RE =
+  /^(mục\b|slide\b|bổ sung$|không có\b|theo chuyên khoa\b|đầu vào$|công tắc\b|bỏ không|lâm sàng\b|note\b|\.\.\.$)/i;
+
+const TOKEN_SPLIT_RE = /(\{\{\s*[^{}]+\s*\}\}|\[[^[\]\n]{1,75}\])/g;
+
+function getPlaceholderName(token: string, nextChar: string, prevChar: string): string | null {
+  const curly = token.match(/^\{\{\s*([^{}]+?)\s*\}\}$/);
+  if (curly) {
+    const name = curly[1].trim();
+    return name || null;
+  }
+
+  const square = token.match(/^\[([^[\]\n]{1,75})\]$/);
+  if (square) {
+    if (nextChar === '(' || prevChar === '"') return null;
+    const inner = square[1].trim();
+    if (!inner || BRACKET_EXCLUDE_RE.test(inner)) return null;
+    return inner;
+  }
+
+  return null;
+}
+
+export interface PromptTextPart {
+  text: string;
+  varName: string | null;
+}
+
 /**
- * Extracts unique placeholder variable names written as {{variable_name}}.
+ * Splits prompt text into plain segments and interactive placeholder tokens
+ * supporting both {{variable}} and clean template [placeholder] slots.
+ */
+export function splitPromptTokens(content: string): PromptTextPart[] {
+  if (!content) return [];
+  const parts: PromptTextPart[] = [];
+  let lastIdx = 0;
+  TOKEN_SPLIT_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = TOKEN_SPLIT_RE.exec(content)) !== null) {
+    const idx = match.index;
+    const token = match[0];
+    if (idx > lastIdx) {
+      parts.push({ text: content.slice(lastIdx, idx), varName: null });
+    }
+    const prevChar = idx > 0 ? content[idx - 1] : '';
+    const nextChar = content[idx + token.length] || '';
+    const varName = getPlaceholderName(token, nextChar, prevChar);
+    parts.push({ text: token, varName });
+    lastIdx = idx + token.length;
+  }
+
+  if (lastIdx < content.length) {
+    parts.push({ text: content.slice(lastIdx), varName: null });
+  }
+  return parts;
+}
+
+/**
+ * Extracts unique placeholder variable names written as {{var}} or template [var].
  */
 export function extractVariables(content: string): string[] {
-  if (!content) return [];
-  const regex = /\{\{\s*([^{}]+?)\s*\}\}/g;
   const seen = new Set<string>();
   const vars: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(content)) !== null) {
-    const name = match[1].trim();
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      vars.push(name);
+  for (const part of splitPromptTokens(content)) {
+    if (part.varName && !seen.has(part.varName)) {
+      seen.add(part.varName);
+      vars.push(part.varName);
     }
   }
   return vars;
@@ -39,19 +93,68 @@ export function interpolateVariables(
   content: string,
   values: Record<string, string>
 ): string {
-  return content.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (full, rawName: string) => {
-    const name = rawName.trim();
-    const val = values[name];
-    return val !== undefined && val !== '' ? val : full;
-  });
+  return splitPromptTokens(content)
+    .map((part) => {
+      if (!part.varName) return part.text;
+      const val = values[part.varName];
+      return val !== undefined && val !== '' ? val : part.text;
+    })
+    .join('');
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand below
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function parseSortableDate(raw: string): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(trimmed)
+    ? trimmed.replace(' ', 'T')
+    : trimmed;
+  const ms = Date.parse(normalized);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+export function formatDisplayDate(raw: string): string {
+  if (!raw) return '';
+  const ms = parseSortableDate(raw);
+  if (!ms) return raw.slice(0, 16);
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
 }
 
 const TAG_TONES = [
-  'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
-  'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
-  'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
-  'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25',
-  'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25',
+  'bg-sky-500/10 text-sky-700 border-sky-500/25',
+  'bg-amber-500/10 text-amber-700 border-amber-500/25',
+  'bg-violet-500/10 text-violet-700 border-violet-500/25',
+  'bg-rose-500/10 text-rose-700 border-rose-500/25',
 ];
 
 export const BENTO_PALETTES = [

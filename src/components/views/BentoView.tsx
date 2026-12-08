@@ -15,7 +15,7 @@ import {
   User,
   X,
 } from '@phosphor-icons/react';
-import { BENTO_PALETTES, extractVariables, parseTags } from '../../utils/promptUtils';
+import { BENTO_PALETTES, copyToClipboard, extractVariables, parseTags } from '../../utils/promptUtils';
 import { BentoSticker, MedicalClipboardDoodle } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
@@ -55,7 +55,8 @@ export function BentoView(props: WorkspaceViewProps) {
 
   async function quickCopy(e: React.MouseEvent, id: string, text: string, title: string) {
     e.stopPropagation();
-    await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
     setCopiedId(id);
     onCopied(title || id);
     setTimeout(() => setCopiedId(null), 1400);
@@ -123,35 +124,37 @@ export function BentoView(props: WorkspaceViewProps) {
           </button>
         </div>
 
-        <div>
-          <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">Tags</div>
-          <div className="space-y-1">
-            {tagStats.map((t) => {
-              const active = selectedTags.includes(t.name);
-              return (
-                <button
-                  key={t.name}
-                  type="button"
-                  onClick={() => {
-                    onToggleTag(t.name);
-                    setMobileMenu(false);
-                  }}
-                  className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between text-[12.5px] transition cursor-pointer ${
-                    active
-                      ? 'bg-[#EDE9FE] text-[#5B21B6] font-semibold'
-                      : 'text-[#6E625B] hover:bg-[#FAF6F1]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <Hash size={13} />
-                    <span className="truncate">{t.name}</span>
-                  </span>
-                  <span className="text-[11px] opacity-65">{t.count}</span>
-                </button>
-              );
-            })}
+        {tagStats.length > 0 && (
+          <div>
+            <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">Tags</div>
+            <div className="space-y-1">
+              {tagStats.map((t) => {
+                const active = selectedTags.includes(t.name);
+                return (
+                  <button
+                    key={t.name}
+                    type="button"
+                    onClick={() => {
+                      onToggleTag(t.name);
+                      setMobileMenu(false);
+                    }}
+                    className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between text-[12.5px] transition cursor-pointer ${
+                      active
+                        ? 'bg-[#EDE9FE] text-[#5B21B6] font-semibold'
+                        : 'text-[#6E625B] hover:bg-[#FAF6F1]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 truncate">
+                      <Hash size={13} />
+                      <span className="truncate">{t.name}</span>
+                    </span>
+                    <span className="text-[11px] opacity-65">{t.count}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {ownerStats.length > 0 && (
           <div>
@@ -208,7 +211,7 @@ export function BentoView(props: WorkspaceViewProps) {
   );
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-[#FAF8F5] text-[#2B2523] overflow-hidden">
+    <div className="h-full flex flex-col bg-[#FAF8F5] text-[#2B2523] overflow-hidden">
       {/* Top Bar */}
       <header className="h-14 px-2.5 sm:px-6 bg-white border-b border-[#EFEAE4] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
@@ -325,7 +328,7 @@ export function BentoView(props: WorkspaceViewProps) {
               </motion.button>
             </div>
           ) : (
-            <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {filteredPrompts.map((item, idx) => {
                 const palette = BENTO_PALETTES[idx % BENTO_PALETTES.length];
                 const tags = parseTags(item.tags);
@@ -337,14 +340,14 @@ export function BentoView(props: WorkspaceViewProps) {
                     key={item.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -3, rotate: idx % 2 === 0 ? 0.35 : -0.35 }}
+                    whileHover={{ y: -4, rotate: idx % 2 === 0 ? 0.35 : -0.35 }}
                     transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.22) }}
                     onClick={() => onOpenDetailModal(item)}
-                    className={`rounded-3xl border p-5 flex flex-col justify-between cursor-pointer shadow-[0_3px_12px_rgba(43,37,35,0.04)] ${palette.bg} ${palette.border}`}
+                    className={`rounded-[28px] border p-5 sm:p-6 min-h-[270px] flex flex-col justify-between cursor-pointer shadow-[0_4px_16px_rgba(43,37,35,0.05)] ${palette.bg} ${palette.border}`}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="pt-1">
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="pt-1 flex items-center gap-2">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -352,27 +355,30 @@ export function BentoView(props: WorkspaceViewProps) {
                               onTogglePin(item.id);
                             }}
                             aria-label="Yêu thích"
-                            className="p-1.5 rounded-full bg-white/70 hover:bg-white transition cursor-pointer"
+                            className="p-2 rounded-full bg-white/80 hover:bg-white shadow-2xs transition cursor-pointer"
                           >
                             <Heart
-                              size={15}
+                              size={16}
                               weight={pinned ? 'fill' : 'regular'}
                               className={pinned ? 'text-[#F43F5E]' : 'text-[#7A6F68]'}
                             />
                           </button>
+                          <span className="text-[11px] font-mono font-medium text-[#7A6F68]/80">
+                            {item.id}
+                          </span>
                         </div>
                         <BentoSticker index={idx} />
                       </div>
 
-                      <h3 className="text-base font-bold text-[#2B2523] mb-1.5 line-clamp-2">
+                      <h3 className="text-[17px] sm:text-lg font-bold text-[#2B2523] leading-snug mb-2 line-clamp-2">
                         {item.title || '(Chưa đặt tên)'}
                       </h3>
 
-                      <p className="text-xs text-[#5C514B] line-clamp-3 leading-relaxed mb-3">
+                      <p className="text-[13px] text-[#5C514B] line-clamp-3 leading-relaxed mb-4">
                         {item.prompt_content}
                       </p>
 
-                      {tags.length > 0 && (
+                      {(tags.length > 0 || varsCount > 0) && (
                         <div className="flex flex-wrap gap-1.5 mb-4">
                           {tags.slice(0, 3).map((t) => (
                             <span
@@ -383,8 +389,8 @@ export function BentoView(props: WorkspaceViewProps) {
                             </span>
                           ))}
                           {varsCount > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-white/70 text-[11px] font-medium text-[#5C514B]">
-                              {varsCount} biến
+                            <span className="px-2.5 py-0.5 rounded-full bg-white/80 text-[11px] font-semibold text-[#5C514B]">
+                              {varsCount} chỗ điền
                             </span>
                           )}
                         </div>
@@ -397,12 +403,12 @@ export function BentoView(props: WorkspaceViewProps) {
                       onClick={(e) =>
                         quickCopy(e, item.id, item.prompt_content, item.title)
                       }
-                      className={`w-full py-2.5 px-4 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${palette.button}`}
+                      className={`w-full py-3 px-4 rounded-full border text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer ${palette.button}`}
                     >
                       {copiedId === item.id ? (
-                        <Check size={14} weight="bold" />
+                        <Check size={15} weight="bold" />
                       ) : (
-                        <CopySimple size={14} />
+                        <CopySimple size={15} />
                       )}
                       <span>{copiedId === item.id ? 'Đã sao chép!' : 'Sao chép Prompt'}</span>
                     </motion.button>
@@ -410,20 +416,38 @@ export function BentoView(props: WorkspaceViewProps) {
                 );
               })}
 
-              {/* Mini summary Bento tile */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-3xl bg-[#FFF5D6] border border-[#F5DF9D] p-4 flex flex-col justify-center items-center text-center">
-                  <div className="text-2xl font-bold text-[#573B0B] tabular-nums">
+              {/* 2x2 Summary Bento Cluster (matching mockup) */}
+              <div className="grid grid-cols-2 gap-3.5 min-h-[270px]">
+                <div className="rounded-[26px] bg-[#FFF5D6] border border-[#F5DF9D] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)]">
+                  <div className="text-3xl font-bold text-[#573B0B] tabular-nums">
                     {prompts.length}
                   </div>
-                  <div className="text-xs font-medium text-[#854D0E]">Mẫu Prompt</div>
+                  <div className="text-xs font-semibold text-[#854D0E] mt-1">Prompts</div>
                 </div>
-                <div className="rounded-3xl bg-[#FFE7EC] border border-[#FBC5D0] p-4 flex flex-col justify-center items-center text-center">
-                  <Heart size={20} weight="fill" className="text-[#E11D48] mb-1" />
+                <button
+                  type="button"
+                  onClick={onToggleOnlyPinned}
+                  className="rounded-[26px] bg-[#FFE7EC] border border-[#FBC5D0] hover:bg-[#FFD9E1] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
+                >
+                  <Heart size={24} weight="fill" className="text-[#E11D48] mb-1.5" />
                   <div className="text-xs font-semibold text-[#881337]">
                     {pinnedCount} Yêu thích
                   </div>
+                </button>
+                <div className="rounded-[26px] bg-[#E4F2FE] border border-[#BFE0FA] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)]">
+                  <div className="text-2xl font-bold text-[#1E40AF] tabular-nums">
+                    {tagStats.length}
+                  </div>
+                  <div className="text-xs font-semibold text-[#1E3A8A] mt-1">Chuyên khoa</div>
                 </div>
+                <button
+                  type="button"
+                  onClick={onOpenCreate}
+                  className="rounded-[26px] bg-[#F2EBFF] border border-[#DCCCF8] hover:bg-[#E9DCFF] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
+                >
+                  <Sparkle size={24} weight="duotone" className="text-[#6D28D9] mb-1.5" />
+                  <div className="text-xs font-semibold text-[#4C1D95]">Tạo thẻ mới</div>
+                </button>
               </div>
             </div>
           )}

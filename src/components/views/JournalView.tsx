@@ -21,9 +21,12 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  copyToClipboard,
   extractVariables,
+  formatDisplayDate,
   interpolateVariables,
   parseTags,
+  splitPromptTokens,
 } from '../../utils/promptUtils';
 import {
   JournalNotebookDoodle,
@@ -34,16 +37,16 @@ import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
 function renderVars(text: string): ReactNode[] {
-  return text.split(/(\{\{\s*[^{}]+?\s*\}\})/g).map((part, idx) =>
-    /^\{\{\s*[^{}]+?\s*\}\}$/.test(part) ? (
+  return splitPromptTokens(text).map((part, idx) =>
+    part.varName ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#F2E5DC] text-[#7A3528] font-mono text-[12.5px]"
       >
-        {part}
+        {part.text}
       </span>
     ) : (
-      <span key={idx}>{part}</span>
+      <span key={idx}>{part.text}</span>
     )
   );
 }
@@ -85,9 +88,17 @@ export function JournalView(props: WorkspaceViewProps) {
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
+  const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
   const [varValues, setVarValues] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const currentPromptId = selectedPrompt?.id ?? null;
+  if (currentPromptId !== prevPromptId) {
+    setPrevPromptId(currentPromptId);
+    setVarValues({});
+    setConfirmDelete(false);
+  }
 
   const isAll = !onlyPinned && selectedTags.length === 0 && !selectedOwner;
 
@@ -105,7 +116,8 @@ export function JournalView(props: WorkspaceViewProps) {
   );
 
   async function handleCopy(text: string, id: string, label: string) {
-    await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
     setCopiedId(id);
     onCopied(label);
     setTimeout(() => setCopiedId(null), 1500);
@@ -178,13 +190,13 @@ export function JournalView(props: WorkspaceViewProps) {
         </div>
 
         {/* Tags */}
-        <div>
-          <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">Chuyên khoa / Tags</div>
-          <div className="space-y-1">
-            {tagStats.length === 0 ? (
-              <p className="px-3 text-xs text-[#9B8E86]">Chưa có tag</p>
-            ) : (
-              tagStats.map((t) => {
+        {tagStats.length > 0 && (
+          <div>
+            <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">
+              Chuyên khoa / Tags
+            </div>
+            <div className="space-y-1">
+              {tagStats.map((t) => {
                 const active = selectedTags.includes(t.name);
                 return (
                   <button
@@ -207,10 +219,10 @@ export function JournalView(props: WorkspaceViewProps) {
                     <span className="text-[11px] opacity-65">{t.count}</span>
                   </button>
                 );
-              })
-            )}
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Owners */}
         {ownerStats.length > 0 && (
@@ -284,7 +296,7 @@ export function JournalView(props: WorkspaceViewProps) {
   );
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-[#FBF7F4] text-[#2B2523] overflow-hidden">
+    <div className="h-full flex flex-col bg-[#FBF7F4] text-[#2B2523] overflow-hidden">
       {/* Top Bar with Style Switcher */}
       <header className="h-13 px-2.5 sm:px-4 bg-[#FFFDFB] border-b border-[#EFE5DD] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -383,7 +395,7 @@ export function JournalView(props: WorkspaceViewProps) {
               {(
                 [
                   { id: 'updated_desc', label: 'Mới nhất' },
-                  { id: 'pinned_first', label: 'Yêu thích' },
+                  { id: 'pinned_first', label: 'Ghim đầu' },
                   { id: 'title_asc', label: 'A → Z' },
                 ] as const
               ).map((s) => (
@@ -405,12 +417,30 @@ export function JournalView(props: WorkspaceViewProps) {
 
           <div className="flex-1 overflow-y-auto px-3.5 pb-4 space-y-2.5">
             {filteredPrompts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#EFE5DD] p-6 text-center flex flex-col items-center space-y-2 mt-4">
+              <div className="bg-white rounded-2xl border border-[#EFE5DD] p-6 text-center flex flex-col items-center space-y-2.5 mt-4">
                 <MedicalPotionDoodle size={76} />
-                <p className="text-xs font-semibold text-[#2B2523]">Chưa có prompt nào</p>
-                <p className="text-[11px] text-[#8A7E77] leading-relaxed">
-                  Bấm <strong>Tạo Prompt</strong> hoặc dán vào Google Sheet rồi bấm <strong>Sync</strong> nhé.
+                <p className="text-xs font-semibold text-[#2B2523]">
+                  {prompts.length === 0 ? 'Chưa có prompt nào' : 'Không tìm thấy prompt phù hợp'}
                 </p>
+                <p className="text-[11px] text-[#8A7E77] leading-relaxed">
+                  {prompts.length === 0 ? (
+                    <>
+                      Bấm <strong>Tạo Prompt</strong> hoặc dán vào Google Sheet rồi bấm{' '}
+                      <strong>Đồng bộ</strong> nhé.
+                    </>
+                  ) : (
+                    'Thử đổi từ khóa hoặc xóa bộ lọc đang chọn.'
+                  )}
+                </p>
+                {prompts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onSelectAll}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FFE4EA] text-[#BE123C] text-xs font-semibold cursor-pointer"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                )}
               </div>
             ) : (
               filteredPrompts.map((p, idx) => {
@@ -484,19 +514,34 @@ export function JournalView(props: WorkspaceViewProps) {
               >
                 <MedicalClipboardDoodle size={112} />
                 <h2 className="mt-3 text-xl font-bold text-[#2B2523]">
-                  Sổ tay Prompt Y Khoa sẵn sàng
+                  {prompts.length === 0
+                    ? 'Sổ tay Prompt Y Khoa sẵn sàng'
+                    : 'Không có prompt khớp bộ lọc'}
                 </h2>
                 <p className="mt-1.5 text-xs text-[#8A7E77] max-w-sm leading-relaxed">
-                  Thêm prompt mới hoặc dán dữ liệu vào tab <strong>Prompts</strong> trên Google Sheet để xem và dùng nhanh tại đây.
+                  {prompts.length === 0 ? (
+                    <>
+                      Thêm prompt mới hoặc dán dữ liệu vào tab <strong>Prompts</strong> trên
+                      Google Sheet để xem và dùng nhanh tại đây.
+                    </>
+                  ) : (
+                    'Hiện có bộ lọc hoặc từ khóa đang không khớp với prompt nào.'
+                  )}
                 </p>
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  onClick={onOpenCreate}
+                  onClick={prompts.length === 0 ? onOpenCreate : onSelectAll}
                   className="mt-5 px-5 py-2.5 rounded-xl bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_3px_12px_rgba(244,63,94,0.28)] cursor-pointer"
                 >
-                  <Plus size={15} weight="bold" />
-                  Tạo Prompt đầu tiên
+                  {prompts.length === 0 ? (
+                    <>
+                      <Plus size={15} weight="bold" />
+                      Tạo Prompt đầu tiên
+                    </>
+                  ) : (
+                    'Xem tất cả Prompt'
+                  )}
                 </motion.button>
               </motion.div>
             ) : (
@@ -617,7 +662,7 @@ export function JournalView(props: WorkspaceViewProps) {
                   <div className="text-xs text-[#8A7E77]">
                     {selectedPrompt.owner && <span>Người tạo: {selectedPrompt.owner}</span>}
                     {selectedPrompt.updated_at && (
-                      <span> · Cập nhật: {selectedPrompt.updated_at.slice(0, 16)}</span>
+                      <span> · Cập nhật: {formatDisplayDate(selectedPrompt.updated_at)}</span>
                     )}
                   </div>
                 </div>
@@ -641,19 +686,28 @@ export function JournalView(props: WorkspaceViewProps) {
                   </div>
 
                   {activeVars.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {activeVars.map((v) => (
-                        <input
-                          key={v}
-                          type="text"
-                          value={varValues[v] || ''}
-                          onChange={(e) =>
-                            setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
-                          }
-                          placeholder={`Điền [${v}]...`}
-                          className="h-9 px-3 text-xs rounded-xl bg-white border border-[#E7DDD5] focus:outline-none focus:border-[#F43F5E]"
-                        />
-                      ))}
+                    <div className="space-y-2 pb-2 border-b border-[#EFE3DA]">
+                      <div className="text-[11px] font-semibold text-[#7A6F68]">
+                        Điền nhanh trước khi sao chép ({activeVars.length} mục):
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {activeVars.map((v) => (
+                          <div key={v}>
+                            <label className="block text-[11px] font-medium text-[#7A3528] mb-1 truncate">
+                              {v}
+                            </label>
+                            <input
+                              type="text"
+                              value={varValues[v] || ''}
+                              onChange={(e) =>
+                                setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
+                              }
+                              placeholder={`Nhập ${v}...`}
+                              className="w-full h-9 px-3 text-xs rounded-xl bg-white border border-[#E7DDD5] focus:outline-none focus:border-[#F43F5E]"
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
