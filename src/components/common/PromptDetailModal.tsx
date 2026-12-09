@@ -1,7 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowCounterClockwise,
   Check,
   Copy,
   CopySimple,
@@ -11,13 +10,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
-import {
-  buildRenderSegments,
-  copyToClipboard,
-  extractVariables,
-  interpolateVariables,
-  parseTags,
-} from '../../utils/promptUtils';
+import { copyToClipboard, parseTags } from '../../utils/promptUtils';
 import { JournalNotebookDoodle } from '../MedicalStickers';
 
 interface PromptDetailModalProps {
@@ -31,28 +24,6 @@ interface PromptDetailModalProps {
   onCopied: (label: string) => void;
 }
 
-function renderVars(text: string, values: Record<string, string>): ReactNode[] {
-  return buildRenderSegments(text, values).map((seg, idx) =>
-    seg.status === 'filled' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13px]"
-      >
-        {seg.text}
-      </span>
-    ) : seg.status === 'pending' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#FDE68A]/70 text-[#78350F] font-mono text-[13px]"
-      >
-        {seg.text}
-      </span>
-    ) : (
-      <span key={idx}>{seg.text}</span>
-    )
-  );
-}
-
 export function PromptDetailModal({
   prompt,
   isPinned,
@@ -63,29 +34,18 @@ export function PromptDetailModal({
   onDelete,
   onCopied,
 }: PromptDetailModalProps) {
-  const variables = useMemo(
-    () => extractVariables(prompt.prompt_content),
-    [prompt.prompt_content]
-  );
   const tags = useMemo(() => parseTags(prompt.tags), [prompt.tags]);
 
-  const [varValues, setVarValues] = useState<Record<string, string>>({});
-  const [copiedMode, setCopiedMode] = useState<'filled' | 'raw' | null>(null);
+  const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const finalText = useMemo(
-    () => interpolateVariables(prompt.prompt_content, varValues),
-    [prompt.prompt_content, varValues]
-  );
-  const hasFilledAny = Object.values(varValues).some((v) => v.trim() !== '');
-
-  async function copyText(text: string, mode: 'filled' | 'raw') {
-    const ok = await copyToClipboard(text);
+  async function handleCopy() {
+    const ok = await copyToClipboard(prompt.prompt_content);
     if (!ok) return;
-    setCopiedMode(mode);
+    setCopied(true);
     onCopied(prompt.title || prompt.id);
-    setTimeout(() => setCopiedMode(null), 1500);
+    setTimeout(() => setCopied(false), 1500);
   }
 
   async function handleConfirmDelete() {
@@ -187,46 +147,8 @@ export function PromptDetailModal({
             )}
           </div>
 
-          {variables.length > 0 && (
-            <div className="rounded-2xl bg-[#FFF8F3] border border-[#F1E3D8] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#5C514B]">
-                  Điền nhanh thông tin ({variables.length})
-                </span>
-                {hasFilledAny && (
-                  <button
-                    type="button"
-                    onClick={() => setVarValues({})}
-                    className="inline-flex items-center gap-1 text-xs text-[#8A7E77] hover:text-[#2B2523] cursor-pointer"
-                  >
-                    <ArrowCounterClockwise size={13} />
-                    Đặt lại
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {variables.map((v) => (
-                  <div key={v}>
-                    <label className="block text-[11px] font-medium text-[#9A3412] mb-1">
-                      {v}
-                    </label>
-                    <input
-                      type="text"
-                      value={varValues[v] || ''}
-                      onChange={(e) =>
-                        setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
-                      }
-                      placeholder={`Nhập ${v}...`}
-                      className="w-full h-9 px-3 text-xs rounded-xl border border-[#E7DDD5] bg-white focus:outline-none focus:border-[#E11D48]"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="rounded-2xl bg-[#FAF4EF] border border-[#EFE2D8] p-5 text-sm leading-relaxed text-[#2B2523] whitespace-pre-wrap break-words select-text">
-            {renderVars(prompt.prompt_content, varValues)}
+            {prompt.prompt_content}
           </div>
         </div>
 
@@ -262,30 +184,17 @@ export function PromptDetailModal({
             </div>
           )}
 
-          <div className="flex items-center gap-2">
-            {variables.length > 0 && hasFilledAny && (
-              <button
-                type="button"
-                onClick={() => copyText(prompt.prompt_content, 'raw')}
-                className="px-3 py-2 rounded-xl text-xs font-medium text-[#6E625B] hover:bg-[#F7EFEA] cursor-pointer"
-              >
-                {copiedMode === 'raw' ? 'Đã copy gốc' : 'Copy bản gốc'}
-              </button>
-            )}
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              onClick={() => copyText(finalText, 'filled')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 text-white shadow-[0_3px_10px_rgba(244,63,94,0.28)] cursor-pointer ${
-                copiedMode === 'filled'
-                  ? 'bg-[#2563EB]'
-                  : 'bg-[#F43F5E] hover:bg-[#E11D48]'
-              }`}
-            >
-              {copiedMode === 'filled' ? <Check size={15} weight="bold" /> : <CopySimple size={15} />}
-              <span>{copiedMode === 'filled' ? 'Đã sao chép!' : 'Sao chép Prompt'}</span>
-            </motion.button>
-          </div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={handleCopy}
+            className={`px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 text-white shadow-[0_3px_10px_rgba(244,63,94,0.28)] cursor-pointer ${
+              copied ? 'bg-[#2563EB]' : 'bg-[#F43F5E] hover:bg-[#E11D48]'
+            }`}
+          >
+            {copied ? <Check size={15} weight="bold" /> : <CopySimple size={15} />}
+            <span>{copied ? 'Đã sao chép!' : 'Sao chép Prompt'}</span>
+          </motion.button>
         </div>
       </motion.div>
     </motion.div>

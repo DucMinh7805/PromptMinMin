@@ -1,7 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowCounterClockwise,
   ArrowsClockwise,
   BookmarkSimple,
   Check,
@@ -15,38 +14,13 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
-  buildRenderSegments,
   copyToClipboard,
-  extractVariables,
   formatDisplayDate,
-  interpolateVariables,
   parseTags,
 } from '../../utils/promptUtils';
 import { EditorialHeartLineArt, EtherealMLogo } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
-
-function renderVars(text: string, values: Record<string, string>): ReactNode[] {
-  return buildRenderSegments(text, values).map((seg, idx) =>
-    seg.status === 'filled' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13.5px]"
-      >
-        {seg.text}
-      </span>
-    ) : seg.status === 'pending' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded bg-[#FDE8E2] text-[#9A3412] font-mono text-[13px]"
-      >
-        {seg.text}
-      </span>
-    ) : (
-      <span key={idx}>{seg.text}</span>
-    )
-  );
-}
 
 export function EditorialView(props: WorkspaceViewProps) {
   const {
@@ -80,14 +54,12 @@ export function EditorialView(props: WorkspaceViewProps) {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
   const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
-  const [varValues, setVarValues] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const currentPromptId = selectedPrompt?.id ?? null;
   if (currentPromptId !== prevPromptId) {
     setPrevPromptId(currentPromptId);
-    setVarValues({});
     setConfirmDelete(false);
   }
 
@@ -95,14 +67,6 @@ export function EditorialView(props: WorkspaceViewProps) {
   const activeTags = useMemo(
     () => parseTags(selectedPrompt?.tags || ''),
     [selectedPrompt?.tags]
-  );
-  const activeVars = useMemo(
-    () => extractVariables(selectedPrompt?.prompt_content || ''),
-    [selectedPrompt?.prompt_content]
-  );
-  const finalText = useMemo(
-    () => interpolateVariables(selectedPrompt?.prompt_content || '', varValues),
-    [selectedPrompt?.prompt_content, varValues]
   );
 
   async function handleCopy(text: string, id: string, label: string) {
@@ -174,7 +138,6 @@ export function EditorialView(props: WorkspaceViewProps) {
                   type="button"
                   onClick={() => {
                     onSelectPrompt(p);
-                    setVarValues({});
                     setConfirmDelete(false);
                     setMobileMenu(false);
                     setMobileReader(true);
@@ -373,7 +336,6 @@ export function EditorialView(props: WorkspaceViewProps) {
                       type="button"
                       onClick={() => {
                         onSelectPrompt(p);
-                        setVarValues({});
                         setConfirmDelete(false);
                         setMobileReader(true);
                       }}
@@ -487,7 +449,11 @@ export function EditorialView(props: WorkspaceViewProps) {
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
+                          handleCopy(
+                            selectedPrompt.prompt_content,
+                            selectedPrompt.id,
+                            selectedPrompt.title
+                          )
                         }
                         className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
                           copiedId === selectedPrompt.id
@@ -555,70 +521,37 @@ export function EditorialView(props: WorkspaceViewProps) {
                   </div>
 
                   <div className="text-[15px] leading-[1.8] text-[#292524] whitespace-pre-wrap break-words select-text">
-                    {renderVars(selectedPrompt.prompt_content, varValues)}
+                    {selectedPrompt.prompt_content}
                   </div>
                 </div>
 
-                {/* Bottom Variable Fill & Copy Bar */}
-                <div className="pt-5 border-t border-[#EFE7DC] space-y-3">
-                  {activeVars.length > 0 && (
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-[#1E293B]">
-                        Điền thông số ca bệnh / biến ({activeVars.length} mục — tự thay thế vào mẫu trên khi gõ)
-                      </span>
-                      {Object.values(varValues).some(Boolean) && (
-                        <button
-                          type="button"
-                          onClick={() => setVarValues({})}
-                          className="inline-flex items-center gap-1 text-xs text-[#8D8175] hover:text-[#1E293B] cursor-pointer"
-                        >
-                          <ArrowCounterClockwise size={13} />
-                          Đặt lại
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-end gap-3">
-                    {activeVars.map((v) => (
-                      <div key={v} className="flex-1 min-w-[170px]">
-                        <label className="block text-[11px] font-medium text-[#62584E] mb-1">
-                          {v}
-                        </label>
-                        <input
-                          type="text"
-                          value={varValues[v] || ''}
-                          onChange={(e) =>
-                            setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
-                          }
-                          placeholder={`Nhập ${v}...`}
-                          className="w-full h-9.5 px-3 text-xs rounded-lg border border-[#E5DACB] bg-[#FAF7F2] focus:bg-white focus:outline-none focus:border-[#C2410C]"
-                        />
-                      </div>
-                    ))}
-
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() =>
-                        handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
-                      }
-                      className={`h-9.5 px-5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 text-white shrink-0 ml-auto cursor-pointer ${
-                        copiedId === selectedPrompt.id
-                          ? 'bg-[#2563EB]'
-                          : 'bg-[#C2410C] hover:bg-[#9A3412]'
-                      }`}
-                    >
-                      {copiedId === selectedPrompt.id ? (
-                        <Check size={15} weight="bold" />
-                      ) : (
-                        <CopySimple size={15} />
-                      )}
-                      <span>
-                        {copiedId === selectedPrompt.id ? 'Đã sao chép!' : 'Sao chép Prompt'}
-                      </span>
-                    </motion.button>
-                  </div>
+                {/* Bottom Copy Bar */}
+                <div className="pt-5 border-t border-[#EFE7DC] flex items-center justify-end">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() =>
+                      handleCopy(
+                        selectedPrompt.prompt_content,
+                        selectedPrompt.id,
+                        selectedPrompt.title
+                      )
+                    }
+                    className={`h-10 px-6 rounded-lg text-xs font-semibold inline-flex items-center gap-2 text-white shrink-0 cursor-pointer ${
+                      copiedId === selectedPrompt.id
+                        ? 'bg-[#2563EB]'
+                        : 'bg-[#C2410C] hover:bg-[#9A3412]'
+                    }`}
+                  >
+                    {copiedId === selectedPrompt.id ? (
+                      <Check size={15} weight="bold" />
+                    ) : (
+                      <CopySimple size={15} />
+                    )}
+                    <span>
+                      {copiedId === selectedPrompt.id ? 'Đã sao chép!' : 'Sao chép Prompt'}
+                    </span>
+                  </motion.button>
                 </div>
               </motion.article>
             )}

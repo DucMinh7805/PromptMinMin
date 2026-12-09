@@ -1,7 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowCounterClockwise,
   ArrowsClockwise,
   BookOpenText,
   Check,
@@ -20,11 +19,8 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
-  buildRenderSegments,
   copyToClipboard,
-  extractVariables,
   formatDisplayDate,
-  interpolateVariables,
   parseTags,
 } from '../../utils/promptUtils';
 import {
@@ -35,28 +31,6 @@ import {
 } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
-
-function renderVars(text: string, values: Record<string, string>): ReactNode[] {
-  return buildRenderSegments(text, values).map((seg, idx) =>
-    seg.status === 'filled' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13px]"
-      >
-        {seg.text}
-      </span>
-    ) : seg.status === 'pending' ? (
-      <span
-        key={idx}
-        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#F2E5DC] text-[#7A3528] font-mono text-[12.5px]"
-      >
-        {seg.text}
-      </span>
-    ) : (
-      <span key={idx}>{seg.text}</span>
-    )
-  );
-}
 
 export function JournalView(props: WorkspaceViewProps) {
   const {
@@ -96,14 +70,12 @@ export function JournalView(props: WorkspaceViewProps) {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
   const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
-  const [varValues, setVarValues] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const currentPromptId = selectedPrompt?.id ?? null;
   if (currentPromptId !== prevPromptId) {
     setPrevPromptId(currentPromptId);
-    setVarValues({});
     setConfirmDelete(false);
   }
 
@@ -112,14 +84,6 @@ export function JournalView(props: WorkspaceViewProps) {
   const activeTags = useMemo(
     () => parseTags(selectedPrompt?.tags || ''),
     [selectedPrompt?.tags]
-  );
-  const activeVars = useMemo(
-    () => extractVariables(selectedPrompt?.prompt_content || ''),
-    [selectedPrompt?.prompt_content]
-  );
-  const finalText = useMemo(
-    () => interpolateVariables(selectedPrompt?.prompt_content || '', varValues),
-    [selectedPrompt?.prompt_content, varValues]
   );
 
   async function handleCopy(text: string, id: string, label: string) {
@@ -463,7 +427,6 @@ export function JournalView(props: WorkspaceViewProps) {
                     transition={{ duration: 0.18, delay: Math.min(idx * 0.025, 0.15) }}
                     onClick={() => {
                       onSelectPrompt(p);
-                      setVarValues({});
                       setConfirmDelete(false);
                       setMobileReader(true);
                     }}
@@ -578,7 +541,11 @@ export function JournalView(props: WorkspaceViewProps) {
                     <button
                       type="button"
                       onClick={() =>
-                        handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
+                        handleCopy(
+                          selectedPrompt.prompt_content,
+                          selectedPrompt.id,
+                          selectedPrompt.title
+                        )
                       }
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition ${
                         copiedId === selectedPrompt.id
@@ -676,53 +643,15 @@ export function JournalView(props: WorkspaceViewProps) {
                 </div>
 
                 {/* Prompt Content Box */}
-                <div className="rounded-2xl bg-[#FBF7F4] border border-[#EFE3DA] p-5 space-y-4">
+                <div className="rounded-2xl bg-[#FBF7F4] border border-[#EFE3DA] p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="px-2.5 py-0.5 rounded-full bg-[#FFE4EA] text-[#BE123C] text-[10.5px] font-bold tracking-wider uppercase">
                       Nội dung prompt
                     </span>
-                    {activeVars.length > 0 && Object.values(varValues).some(Boolean) && (
-                      <button
-                        type="button"
-                        onClick={() => setVarValues({})}
-                        className="inline-flex items-center gap-1 text-xs text-[#8A7E77] hover:text-[#2B2523] cursor-pointer"
-                      >
-                        <ArrowCounterClockwise size={13} />
-                        Xóa biến
-                      </button>
-                    )}
                   </div>
 
-                  {activeVars.length > 0 && (
-                    <div className="space-y-2 pb-2.5 border-b border-[#EFE3DA]">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[11px] font-semibold text-[#7A6F68]">
-                          Điền nhanh trước khi sao chép ({activeVars.length} mục — tự cập nhật ngay bên dưới):
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                        {activeVars.map((v) => (
-                          <div key={v}>
-                            <label className="block text-[11px] font-medium text-[#7A3528] mb-1 truncate">
-                              {v}
-                            </label>
-                            <input
-                              type="text"
-                              value={varValues[v] || ''}
-                              onChange={(e) =>
-                                setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
-                              }
-                              placeholder={`Nhập ${v}...`}
-                              className="w-full h-9 px-3 text-xs rounded-xl bg-white border border-[#E7DDD5] focus:outline-none focus:border-[#F43F5E]"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                   <div className="text-[14px] leading-[1.75] text-[#2B2523] whitespace-pre-wrap break-words select-text">
-                    {renderVars(selectedPrompt.prompt_content, varValues)}
+                    {selectedPrompt.prompt_content}
                   </div>
                 </div>
 
@@ -732,7 +661,11 @@ export function JournalView(props: WorkspaceViewProps) {
                     type="button"
                     whileTap={{ scale: 0.97 }}
                     onClick={() =>
-                      handleCopy(finalText, selectedPrompt.id, selectedPrompt.title)
+                      handleCopy(
+                        selectedPrompt.prompt_content,
+                        selectedPrompt.id,
+                        selectedPrompt.title
+                      )
                     }
                     className={`py-3 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 text-white shadow-[0_3px_12px_rgba(244,63,94,0.28)] cursor-pointer ${
                       copiedId === selectedPrompt.id

@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { BracketsCurly, CircleNotch, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
+import { CircleNotch, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
-import { extractVariables, parseTags } from '../../utils/promptUtils';
+import { parseTags } from '../../utils/promptUtils';
 
 interface PromptFormModalProps {
   mode: 'create' | 'edit';
@@ -33,38 +33,12 @@ export function PromptFormModal({
   const [content, setContent] = useState(initialPrompt?.prompt_content || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const detectedVars = useMemo(() => extractVariables(content), [content]);
   const currentTagList = useMemo(() => parseTags(tags), [tags]);
 
   function addSuggestedTag(tag: string) {
     if (currentTagList.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
     setTags(currentTagList.length > 0 ? `${currentTagList.join(', ')}, ${tag}` : tag);
-  }
-
-  function insertPlaceholder() {
-    const el = textareaRef.current;
-    if (!el) {
-      setContent((prev) => prev + '{{ten_bien}}');
-      return;
-    }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const rawSelected = content.slice(start, end).trim();
-    const cleaned = rawSelected.replace(/^(\{\{|\[)|(\]|\}\})$/g, '').trim();
-    const inner = cleaned || 'ten_bien';
-    const snippet = `{{${inner}}}`;
-    const next = content.slice(0, start) + snippet + content.slice(end);
-    setContent(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      if (cleaned) {
-        el.setSelectionRange(start, start + snippet.length);
-      } else {
-        el.setSelectionRange(start + 2, start + 10);
-      }
-    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -197,47 +171,16 @@ export function PromptFormModal({
           </div>
 
           <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-              <label className="text-xs font-semibold text-[#5C514B]">
-                Nội dung Prompt *
-              </label>
-              <button
-                type="button"
-                onClick={insertPlaceholder}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] bg-[#FFEDD5] hover:bg-[#FED7AA] px-2.5 py-1 rounded-full transition cursor-pointer"
-              >
-                <BracketsCurly size={14} />
-                Bôi đen hoặc chèn ô điền {`{{...}}`}
-              </button>
-            </div>
+            <label className="block text-xs font-semibold text-[#5C514B] mb-1.5">
+              Nội dung Prompt *
+            </label>
             <textarea
-              ref={textareaRef}
-              rows={8}
+              rows={9}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Nhập nội dung prompt... Dùng {{ten_benh}} (hoặc bôi đen đoạn cần thay rồi bấm nút trên) để tạo ô điền nhanh trước khi sao chép."
+              placeholder="Dán hoặc gõ toàn bộ nội dung prompt của bạn tại đây..."
               className="w-full px-4 py-3 text-sm rounded-2xl border border-[#E7DDD5] bg-white focus:outline-none focus:border-[#E11D48] leading-relaxed resize-y transition"
             />
-            {detectedVars.length > 0 ? (
-              <div className="mt-2 flex items-center gap-1.5 flex-wrap text-xs text-[#7A6F68]">
-                <span className="font-medium text-[#9A3412]">
-                  Sẽ tạo {detectedVars.length} ô điền nhanh:
-                </span>
-                {detectedVars.map((v) => (
-                  <code
-                    key={v}
-                    className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px]"
-                  >
-                    {v}
-                  </code>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-1.5 text-[11px] text-[#8A7E77]">
-                Mẹo: Muốn phần nào tự biến thành ô nhập khi dùng, hãy bọc nó bằng{' '}
-                <code className="px-1 py-0.5 rounded bg-[#F7EFEA] text-[#9A3412]">{`{{ten_bien}}`}</code>.
-              </p>
-            )}
           </div>
 
           {error && (
