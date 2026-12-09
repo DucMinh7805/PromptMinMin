@@ -45,18 +45,25 @@ export function PromptFormModal({
 
   function insertPlaceholder() {
     const el = textareaRef.current;
-    const snippet = '{{ten_bien}}';
     if (!el) {
-      setContent((prev) => prev + snippet);
+      setContent((prev) => prev + '{{ten_bien}}');
       return;
     }
     const start = el.selectionStart;
     const end = el.selectionEnd;
+    const rawSelected = content.slice(start, end).trim();
+    const cleaned = rawSelected.replace(/^(\{\{|\[)|(\]|\}\})$/g, '').trim();
+    const inner = cleaned || 'ten_bien';
+    const snippet = `{{${inner}}}`;
     const next = content.slice(0, start) + snippet + content.slice(end);
     setContent(next);
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(start + 2, start + 10);
+      if (cleaned) {
+        el.setSelectionRange(start, start + snippet.length);
+      } else {
+        el.setSelectionRange(start + 2, start + 10);
+      }
     });
   }
 
@@ -190,7 +197,7 @@ export function PromptFormModal({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
               <label className="text-xs font-semibold text-[#5C514B]">
                 Nội dung Prompt *
               </label>
@@ -200,7 +207,7 @@ export function PromptFormModal({
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] bg-[#FFEDD5] hover:bg-[#FED7AA] px-2.5 py-1 rounded-full transition cursor-pointer"
               >
                 <BracketsCurly size={14} />
-                Chèn biến {`{{...}}`}
+                Bôi đen hoặc chèn ô điền {`{{...}}`}
               </button>
             </div>
             <textarea
@@ -208,12 +215,14 @@ export function PromptFormModal({
               rows={8}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Nhập nội dung prompt... Dùng {{ten_benh}} để có ô nhập nhanh khi dùng."
+              placeholder="Nhập nội dung prompt... Dùng {{ten_benh}} (hoặc bôi đen đoạn cần thay rồi bấm nút trên) để tạo ô điền nhanh trước khi sao chép."
               className="w-full px-4 py-3 text-sm rounded-2xl border border-[#E7DDD5] bg-white focus:outline-none focus:border-[#E11D48] leading-relaxed resize-y transition"
             />
-            {detectedVars.length > 0 && (
+            {detectedVars.length > 0 ? (
               <div className="mt-2 flex items-center gap-1.5 flex-wrap text-xs text-[#7A6F68]">
-                <span>Biến phát hiện:</span>
+                <span className="font-medium text-[#9A3412]">
+                  Sẽ tạo {detectedVars.length} ô điền nhanh:
+                </span>
                 {detectedVars.map((v) => (
                   <code
                     key={v}
@@ -223,6 +232,11 @@ export function PromptFormModal({
                   </code>
                 ))}
               </div>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-[#8A7E77]">
+                Mẹo: Muốn phần nào tự biến thành ô nhập khi dùng, hãy bọc nó bằng{' '}
+                <code className="px-1 py-0.5 rounded bg-[#F7EFEA] text-[#9A3412]">{`{{ten_bien}}`}</code>.
+              </p>
             )}
           </div>
 

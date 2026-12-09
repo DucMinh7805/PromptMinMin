@@ -15,28 +15,35 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  buildRenderSegments,
   copyToClipboard,
   extractVariables,
   formatDisplayDate,
   interpolateVariables,
   parseTags,
-  splitPromptTokens,
 } from '../../utils/promptUtils';
 import { EditorialHeartLineArt, EtherealMLogo } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
-function renderVars(text: string): ReactNode[] {
-  return splitPromptTokens(text).map((part, idx) =>
-    part.varName ? (
+function renderVars(text: string, values: Record<string, string>): ReactNode[] {
+  return buildRenderSegments(text, values).map((seg, idx) =>
+    seg.status === 'filled' ? (
+      <span
+        key={idx}
+        className="px-1.5 py-0.5 mx-0.5 rounded bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13.5px]"
+      >
+        {seg.text}
+      </span>
+    ) : seg.status === 'pending' ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded bg-[#FDE8E2] text-[#9A3412] font-mono text-[13px]"
       >
-        {part.text}
+        {seg.text}
       </span>
     ) : (
-      <span key={idx}>{part.text}</span>
+      <span key={idx}>{seg.text}</span>
     )
   );
 }
@@ -107,7 +114,7 @@ export function EditorialView(props: WorkspaceViewProps) {
   }
 
   const indexSidebar = (
-    <div className="h-full w-[256px] bg-[#FAF7F2] border-r border-[#EAE1D5] flex flex-col select-none">
+    <div className="h-full w-[232px] bg-[#FAF7F2] border-r border-[#EAE1D5] flex flex-col select-none">
       <div className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
         <div>
           <div className="px-2 mb-2 text-[10.5px] font-bold tracking-[0.08em] uppercase text-[#9A8F82]">
@@ -319,9 +326,9 @@ export function EditorialView(props: WorkspaceViewProps) {
         )}
 
         {/* Reading Sheet + Mobile Article Index */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-8">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 lg:px-8">
           {/* Mobile Search & Article Picker */}
-          <div className="lg:hidden max-w-3xl mx-auto mb-4 space-y-2.5">
+          <div className="lg:hidden w-full max-w-[1240px] mx-auto mb-4 space-y-2.5">
             <div className="relative">
               <MagnifyingGlass
                 size={14}
@@ -398,7 +405,7 @@ export function EditorialView(props: WorkspaceViewProps) {
                 key="empty"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="max-w-3xl mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-8 sm:p-10 relative overflow-hidden"
+                className="w-full max-w-[1240px] mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-8 sm:p-10 relative overflow-hidden"
               >
                 <div className="absolute right-3 top-3 sm:right-6 sm:top-5 opacity-45 sm:opacity-100">
                   <EditorialHeartLineArt />
@@ -445,7 +452,7 @@ export function EditorialView(props: WorkspaceViewProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22 }}
-                className={`max-w-3xl mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-5 sm:p-10 relative overflow-hidden shadow-[0_2px_16px_rgba(30,41,59,0.03)] ${
+                className={`w-full max-w-[1240px] mx-auto bg-white rounded-2xl border border-[#EAE1D5] p-5 sm:p-8 lg:p-10 relative overflow-hidden shadow-[0_2px_16px_rgba(30,41,59,0.03)] ${
                   !mobileReader && filteredPrompts.length > 0 ? 'hidden lg:block' : ''
                 }`}
               >
@@ -548,16 +555,16 @@ export function EditorialView(props: WorkspaceViewProps) {
                   </div>
 
                   <div className="text-[15px] leading-[1.8] text-[#292524] whitespace-pre-wrap break-words select-text">
-                    {renderVars(finalText)}
+                    {renderVars(selectedPrompt.prompt_content, varValues)}
                   </div>
                 </div>
 
                 {/* Bottom Variable Fill & Copy Bar */}
                 <div className="pt-5 border-t border-[#EFE7DC] space-y-3">
                   {activeVars.length > 0 && (
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-semibold text-[#1E293B]">
-                        Điền thông số ca bệnh / biến ({activeVars.length})
+                        Điền thông số ca bệnh / biến ({activeVars.length} mục — tự thay thế vào mẫu trên khi gõ)
                       </span>
                       {Object.values(varValues).some(Boolean) && (
                         <button

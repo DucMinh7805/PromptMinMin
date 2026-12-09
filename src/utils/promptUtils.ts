@@ -16,8 +16,8 @@ export function parseTags(tagsStr: string): string[] {
   return result;
 }
 
-const BRACKET_EXCLUDE_RE =
-  /^(mục\b|slide\b|bổ sung$|không có\b|theo chuyên khoa\b|đầu vào$|công tắc\b|bỏ không|lâm sàng\b|note\b|\.\.\.$)/i;
+const BRACKET_ALLOW_RE =
+  /^(số lượng|tên (?:chủ đề|trang)|trang (?:cha|con)|chuyên khoa|nguồn tài liệu|chế độ xuất|trọng tâm|nội bệnh lý|giáo trình|đầy đủ|trắc nghiệm|điền |nhập |dán |hãy dán |copy |tải |link )/i;
 
 const TOKEN_SPLIT_RE = /(\{\{\s*[^{}]+\s*\}\}|\[[^[\]\n]{1,75}\])/g;
 
@@ -32,7 +32,7 @@ function getPlaceholderName(token: string, nextChar: string, prevChar: string): 
   if (square) {
     if (nextChar === '(' || prevChar === '"') return null;
     const inner = square[1].trim();
-    if (!inner || BRACKET_EXCLUDE_RE.test(inner)) return null;
+    if (!inner || !BRACKET_ALLOW_RE.test(inner)) return null;
     return inner;
   }
 
@@ -44,9 +44,14 @@ export interface PromptTextPart {
   varName: string | null;
 }
 
+export interface PromptRenderSegment {
+  text: string;
+  status: 'plain' | 'pending' | 'filled';
+}
+
 /**
  * Splits prompt text into plain segments and interactive placeholder tokens
- * supporting both {{variable}} and clean template [placeholder] slots.
+ * supporting {{variable}} and explicit template input slots in [...].
  */
 export function splitPromptTokens(content: string): PromptTextPart[] {
   if (!content) return [];
@@ -72,6 +77,25 @@ export function splitPromptTokens(content: string): PromptTextPart[] {
     parts.push({ text: content.slice(lastIdx), varName: null });
   }
   return parts;
+}
+
+/**
+ * Builds visual segments showing both unfilled placeholders and live-replaced values.
+ */
+export function buildRenderSegments(
+  content: string,
+  values: Record<string, string>
+): PromptRenderSegment[] {
+  return splitPromptTokens(content).map((part) => {
+    if (!part.varName) {
+      return { text: part.text, status: 'plain' };
+    }
+    const val = values[part.varName];
+    if (val !== undefined && val !== '') {
+      return { text: val, status: 'filled' };
+    }
+    return { text: part.text, status: 'pending' };
+  });
 }
 
 /**

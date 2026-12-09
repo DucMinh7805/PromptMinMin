@@ -20,12 +20,12 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  buildRenderSegments,
   copyToClipboard,
   extractVariables,
   formatDisplayDate,
   interpolateVariables,
   parseTags,
-  splitPromptTokens,
 } from '../../utils/promptUtils';
 import {
   EtherealMLogo,
@@ -36,17 +36,24 @@ import {
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
-function renderVars(text: string): ReactNode[] {
-  return splitPromptTokens(text).map((part, idx) =>
-    part.varName ? (
+function renderVars(text: string, values: Record<string, string>): ReactNode[] {
+  return buildRenderSegments(text, values).map((seg, idx) =>
+    seg.status === 'filled' ? (
+      <span
+        key={idx}
+        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13px]"
+      >
+        {seg.text}
+      </span>
+    ) : seg.status === 'pending' ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#F2E5DC] text-[#7A3528] font-mono text-[12.5px]"
       >
-        {part.text}
+        {seg.text}
       </span>
     ) : (
-      <span key={idx}>{part.text}</span>
+      <span key={idx}>{seg.text}</span>
     )
   );
 }
@@ -124,7 +131,7 @@ export function JournalView(props: WorkspaceViewProps) {
   }
 
   const sidebarContent = (
-    <div className="h-full w-[228px] bg-[#FFFDFB] border-r border-[#EFE5DD] flex flex-col select-none">
+    <div className="h-full w-[212px] bg-[#FFFDFB] border-r border-[#EFE5DD] flex flex-col select-none">
       {/* Brand */}
       <div className="p-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -364,7 +371,7 @@ export function JournalView(props: WorkspaceViewProps) {
 
         {/* Middle List Column */}
         <div
-          className={`w-full md:w-[340px] lg:w-[370px] shrink-0 h-full flex flex-col border-r border-[#EFE5DD] bg-[#FAF4EF]/70 ${
+          className={`w-full md:w-[300px] lg:w-[320px] shrink-0 h-full flex flex-col border-r border-[#EFE5DD] bg-[#FAF4EF]/70 ${
             mobileReader ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -501,7 +508,7 @@ export function JournalView(props: WorkspaceViewProps) {
 
         {/* Right Detail Card */}
         <div
-          className={`flex-1 min-w-0 h-full p-4 sm:p-6 overflow-y-auto ${
+          className={`flex-1 min-w-0 h-full p-3.5 sm:p-5 lg:p-6 overflow-y-auto ${
             mobileReader ? 'block' : 'hidden md:block'
           }`}
         >
@@ -552,7 +559,7 @@ export function JournalView(props: WorkspaceViewProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2 }}
-                className="bg-white rounded-3xl border border-[#EFE5DD] p-6 sm:p-8 shadow-[0_4px_20px_rgba(43,37,35,0.04)] max-w-3xl mx-auto space-y-5"
+                className="bg-white rounded-3xl border border-[#EFE5DD] p-5 sm:p-7 lg:p-8 shadow-[0_4px_20px_rgba(43,37,35,0.04)] w-full max-w-[1280px] mx-auto space-y-5"
               >
                 {/* Mobile back + Edit/Delete */}
                 <div className="flex items-center justify-between">
@@ -687,11 +694,13 @@ export function JournalView(props: WorkspaceViewProps) {
                   </div>
 
                   {activeVars.length > 0 && (
-                    <div className="space-y-2 pb-2 border-b border-[#EFE3DA]">
-                      <div className="text-[11px] font-semibold text-[#7A6F68]">
-                        Điền nhanh trước khi sao chép ({activeVars.length} mục):
+                    <div className="space-y-2 pb-2.5 border-b border-[#EFE3DA]">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-semibold text-[#7A6F68]">
+                          Điền nhanh trước khi sao chép ({activeVars.length} mục — tự cập nhật ngay bên dưới):
+                        </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                         {activeVars.map((v) => (
                           <div key={v}>
                             <label className="block text-[11px] font-medium text-[#7A3528] mb-1 truncate">
@@ -713,7 +722,7 @@ export function JournalView(props: WorkspaceViewProps) {
                   )}
 
                   <div className="text-[14px] leading-[1.75] text-[#2B2523] whitespace-pre-wrap break-words select-text">
-                    {renderVars(finalText)}
+                    {renderVars(selectedPrompt.prompt_content, varValues)}
                   </div>
                 </div>
 

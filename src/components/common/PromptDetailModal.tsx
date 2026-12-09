@@ -12,11 +12,11 @@ import {
 } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
 import {
+  buildRenderSegments,
   copyToClipboard,
   extractVariables,
   interpolateVariables,
   parseTags,
-  splitPromptTokens,
 } from '../../utils/promptUtils';
 import { JournalNotebookDoodle } from '../MedicalStickers';
 
@@ -31,17 +31,24 @@ interface PromptDetailModalProps {
   onCopied: (label: string) => void;
 }
 
-function renderVars(text: string): ReactNode[] {
-  return splitPromptTokens(text).map((part, idx) =>
-    part.varName ? (
+function renderVars(text: string, values: Record<string, string>): ReactNode[] {
+  return buildRenderSegments(text, values).map((seg, idx) =>
+    seg.status === 'filled' ? (
+      <span
+        key={idx}
+        className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#93C5FD] font-semibold text-[13px]"
+      >
+        {seg.text}
+      </span>
+    ) : seg.status === 'pending' ? (
       <span
         key={idx}
         className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#FDE68A]/70 text-[#78350F] font-mono text-[13px]"
       >
-        {part.text}
+        {seg.text}
       </span>
     ) : (
-      <span key={idx}>{part.text}</span>
+      <span key={idx}>{seg.text}</span>
     )
   );
 }
@@ -219,7 +226,7 @@ export function PromptDetailModal({
           )}
 
           <div className="rounded-2xl bg-[#FAF4EF] border border-[#EFE2D8] p-5 text-sm leading-relaxed text-[#2B2523] whitespace-pre-wrap break-words select-text">
-            {renderVars(finalText)}
+            {renderVars(prompt.prompt_content, varValues)}
           </div>
         </div>
 
