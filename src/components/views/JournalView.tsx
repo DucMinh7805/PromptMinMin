@@ -19,8 +19,10 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  applyTargetReplacements,
   copyToClipboard,
   formatDisplayDate,
+  parseChangeTargets,
   parseTags,
 } from '../../utils/promptUtils';
 import {
@@ -29,6 +31,7 @@ import {
   MedicalClipboardDoodle,
   MedicalPotionDoodle,
 } from '../MedicalStickers';
+import { PromptBodyRenderer, QuickReplacePanel } from '../common/QuickReplacePanel';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
 
@@ -70,6 +73,7 @@ export function JournalView(props: WorkspaceViewProps) {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
   const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
+  const [replacements, setReplacements] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -77,6 +81,7 @@ export function JournalView(props: WorkspaceViewProps) {
   if (currentPromptId !== prevPromptId) {
     setPrevPromptId(currentPromptId);
     setConfirmDelete(false);
+    setReplacements({});
   }
 
   const isAll = !onlyPinned && selectedTags.length === 0 && !selectedOwner;
@@ -84,6 +89,19 @@ export function JournalView(props: WorkspaceViewProps) {
   const activeTags = useMemo(
     () => parseTags(selectedPrompt?.tags || ''),
     [selectedPrompt?.tags]
+  );
+
+  const activeTargets = useMemo(
+    () => parseChangeTargets(selectedPrompt?.variables),
+    [selectedPrompt?.variables]
+  );
+
+  const finalPromptText = useMemo(
+    () =>
+      selectedPrompt
+        ? applyTargetReplacements(selectedPrompt.prompt_content, activeTargets, replacements)
+        : '',
+    [selectedPrompt, activeTargets, replacements]
   );
 
   async function handleCopy(text: string, id: string, label: string) {
@@ -542,7 +560,7 @@ export function JournalView(props: WorkspaceViewProps) {
                       type="button"
                       onClick={() =>
                         handleCopy(
-                          selectedPrompt.prompt_content,
+                          finalPromptText,
                           selectedPrompt.id,
                           selectedPrompt.title
                         )
@@ -650,8 +668,22 @@ export function JournalView(props: WorkspaceViewProps) {
                     </span>
                   </div>
 
+                  <QuickReplacePanel
+                    targets={activeTargets}
+                    values={replacements}
+                    onChange={(target, nextValue) =>
+                      setReplacements((prev) => ({ ...prev, [target]: nextValue }))
+                    }
+                    onReset={() => setReplacements({})}
+                    variant="rose"
+                  />
+
                   <div className="text-[14px] leading-[1.75] text-[#2B2523] whitespace-pre-wrap break-words select-text">
-                    {selectedPrompt.prompt_content}
+                    <PromptBodyRenderer
+                      content={selectedPrompt.prompt_content}
+                      targets={activeTargets}
+                      values={replacements}
+                    />
                   </div>
                 </div>
 
@@ -662,7 +694,7 @@ export function JournalView(props: WorkspaceViewProps) {
                     whileTap={{ scale: 0.97 }}
                     onClick={() =>
                       handleCopy(
-                        selectedPrompt.prompt_content,
+                        finalPromptText,
                         selectedPrompt.id,
                         selectedPrompt.title
                       )

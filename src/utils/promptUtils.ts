@@ -16,6 +16,101 @@ export function parseTags(tagsStr: string): string[] {
   return result;
 }
 
+/**
+ * Parses user-specified replaceable snippets (one per line, verbatim from prompt_content).
+ */
+export function parseChangeTargets(raw?: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const targets: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    targets.push(trimmed);
+  }
+  return targets;
+}
+
+export function countTargetMatches(content: string, target: string): number {
+  if (!content || !target) return 0;
+  let count = 0;
+  let pos = 0;
+  while ((pos = content.indexOf(target, pos)) !== -1) {
+    count++;
+    pos += target.length;
+  }
+  return count;
+}
+
+export interface ReplacedSegment {
+  text: string;
+  status: 'plain' | 'target' | 'replaced';
+  target?: string;
+}
+
+/**
+ * Splits prompt content at exact non-overlapping occurrences of user targets
+ * (prioritizing longer target strings first so shorter substrings do not shadow longer ones).
+ */
+export function buildReplacedSegments(
+  content: string,
+  targets: string[],
+  replacements: Record<string, string>
+): ReplacedSegment[] {
+  if (!content) return [];
+  const cleanTargets = targets.filter(Boolean);
+  if (cleanTargets.length === 0) {
+    return [{ text: content, status: 'plain' }];
+  }
+
+  const ordered = [...cleanTargets].sort((a, b) => b.length - a.length);
+  const segments: ReplacedSegment[] = [];
+  let cursor = 0;
+  let plainStart = 0;
+
+  while (cursor < content.length) {
+    let matched: string | null = null;
+    for (const candidate of ordered) {
+      if (content.startsWith(candidate, cursor)) {
+        matched = candidate;
+        break;
+      }
+    }
+
+    if (matched) {
+      if (cursor > plainStart) {
+        segments.push({ text: content.slice(plainStart, cursor), status: 'plain' });
+      }
+      const nextVal = replacements[matched];
+      if (nextVal !== undefined && nextVal !== '') {
+        segments.push({ text: nextVal, status: 'replaced', target: matched });
+      } else {
+        segments.push({ text: matched, status: 'target', target: matched });
+      }
+      cursor += matched.length;
+      plainStart = cursor;
+    } else {
+      cursor++;
+    }
+  }
+
+  if (plainStart < content.length) {
+    segments.push({ text: content.slice(plainStart), status: 'plain' });
+  }
+  return segments;
+}
+
+export function applyTargetReplacements(
+  content: string,
+  targets: string[],
+  replacements: Record<string, string>
+): string {
+  return buildReplacedSegments(content, targets, replacements)
+    .map((s) => s.text)
+    .join('');
+}
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {

@@ -10,8 +10,14 @@ import {
   X,
 } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
-import { copyToClipboard, parseTags } from '../../utils/promptUtils';
+import {
+  applyTargetReplacements,
+  copyToClipboard,
+  parseChangeTargets,
+  parseTags,
+} from '../../utils/promptUtils';
 import { JournalNotebookDoodle } from '../MedicalStickers';
+import { PromptBodyRenderer, QuickReplacePanel } from './QuickReplacePanel';
 
 interface PromptDetailModalProps {
   prompt: PromptItem;
@@ -35,13 +41,26 @@ export function PromptDetailModal({
   onCopied,
 }: PromptDetailModalProps) {
   const tags = useMemo(() => parseTags(prompt.tags), [prompt.tags]);
+  const targets = useMemo(() => parseChangeTargets(prompt.variables), [prompt.variables]);
 
+  const [prevPromptId, setPrevPromptId] = useState(prompt.id);
+  const [replacements, setReplacements] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  if (prompt.id !== prevPromptId) {
+    setPrevPromptId(prompt.id);
+    setReplacements({});
+  }
+
+  const finalText = useMemo(
+    () => applyTargetReplacements(prompt.prompt_content, targets, replacements),
+    [prompt.prompt_content, targets, replacements]
+  );
+
   async function handleCopy() {
-    const ok = await copyToClipboard(prompt.prompt_content);
+    const ok = await copyToClipboard(finalText);
     if (!ok) return;
     setCopied(true);
     onCopied(prompt.title || prompt.id);
@@ -147,8 +166,22 @@ export function PromptDetailModal({
             )}
           </div>
 
+          <QuickReplacePanel
+            targets={targets}
+            values={replacements}
+            onChange={(target, nextValue) =>
+              setReplacements((prev) => ({ ...prev, [target]: nextValue }))
+            }
+            onReset={() => setReplacements({})}
+            variant="rose"
+          />
+
           <div className="rounded-2xl bg-[#FAF4EF] border border-[#EFE2D8] p-5 text-sm leading-relaxed text-[#2B2523] whitespace-pre-wrap break-words select-text">
-            {prompt.prompt_content}
+            <PromptBodyRenderer
+              content={prompt.prompt_content}
+              targets={targets}
+              values={replacements}
+            />
           </div>
         </div>
 

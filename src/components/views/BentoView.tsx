@@ -15,7 +15,12 @@ import {
   User,
   X,
 } from '@phosphor-icons/react';
-import { BENTO_PALETTES, copyToClipboard, parseTags } from '../../utils/promptUtils';
+import {
+  BENTO_PALETTES,
+  copyToClipboard,
+  parseChangeTargets,
+  parseTags,
+} from '../../utils/promptUtils';
 import { BentoSticker, EtherealMLogo, MedicalClipboardDoodle } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
 import type { WorkspaceViewProps } from './viewTypes';
@@ -333,6 +338,7 @@ export function BentoView(props: WorkspaceViewProps) {
               {filteredPrompts.map((item, idx) => {
                 const palette = BENTO_PALETTES[idx % BENTO_PALETTES.length];
                 const tags = parseTags(item.tags);
+                const targetsCount = parseChangeTargets(item.variables).length;
                 const pinned = pinnedSet.has(item.id);
 
                 return (
@@ -378,7 +384,7 @@ export function BentoView(props: WorkspaceViewProps) {
                         {item.prompt_content}
                       </p>
 
-                      {tags.length > 0 && (
+                      {(tags.length > 0 || targetsCount > 0) && (
                         <div className="flex flex-wrap gap-1.5 mb-4">
                           {tags.slice(0, 3).map((t) => (
                             <span
@@ -388,6 +394,11 @@ export function BentoView(props: WorkspaceViewProps) {
                               {t}
                             </span>
                           ))}
+                          {targetsCount > 0 && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-white/85 text-[11px] font-semibold text-[#5C514B]">
+                              {targetsCount} mục thay đổi
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>

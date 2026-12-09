@@ -257,6 +257,7 @@ export function App() {
     tags: string;
     prompt_content: string;
     owner: string;
+    variables?: string;
   }) {
     if (config.mode === 'gas') {
       if (data.id) {
@@ -268,6 +269,7 @@ export function App() {
           prompt_content: data.prompt_content,
           owner: data.owner,
           updated_at: existing?.updated_at || '',
+          variables: data.variables || '',
         });
         setPrompts((prev) => {
           const next = prev.map((p) => (p.id === data.id ? res.prompt : p));
@@ -287,6 +289,7 @@ export function App() {
           tags: data.tags,
           prompt_content: data.prompt_content,
           owner: data.owner,
+          variables: data.variables || '',
         });
         setPrompts((prev) => {
           const next = [res.prompt, ...prev];
@@ -315,6 +318,7 @@ export function App() {
                 prompt_content: data.prompt_content,
                 owner: data.owner,
                 updated_at: now,
+                variables: data.variables || '',
               }
             : p
         );
@@ -336,6 +340,7 @@ export function App() {
         prompt_content: data.prompt_content,
         owner: data.owner,
         updated_at: now,
+        variables: data.variables || '',
       };
       setPrompts((prev) => {
         const next = [newPrompt, ...prev];

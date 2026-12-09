@@ -6,7 +6,15 @@
 
 const SHEET_NAME = 'Prompts';
 const SECRET_KEY = '';
-const HEADERS = ['Mã', 'Tiêu đề', 'Nhãn (Tags)', 'Nội dung Prompt', 'Người tạo', 'Cập nhật'];
+const HEADERS = [
+  'Mã',
+  'Tiêu đề',
+  'Nhãn (Tags)',
+  'Nội dung Prompt',
+  'Người tạo',
+  'Cập nhật',
+  'Ô thay đổi',
+];
 
 const HEADER_ALIASES = {
   id: ['mã', 'ma', 'id', 'code'],
@@ -15,6 +23,7 @@ const HEADER_ALIASES = {
   prompt_content: ['nội dung prompt', 'noi dung prompt', 'nội dung', 'noi dung', 'prompt_content', 'prompt', 'content'],
   owner: ['người tạo', 'nguoi tao', 'tác giả', 'tac gia', 'owner', 'author'],
   updated_at: ['cập nhật', 'cap nhat', 'ngày cập nhật', 'updated_at', 'updated'],
+  variables: ['ô thay đổi', 'o thay doi', 'chỗ thay đổi', 'variables', 'placeholders', 'targets'],
 };
 
 function isAuthorized(key) {
@@ -43,6 +52,7 @@ function styleHeaderRow(sheet) {
   sheet.setColumnWidth(4, 460);
   sheet.setColumnWidth(5, 130);
   sheet.setColumnWidth(6, 160);
+  sheet.setColumnWidth(7, 260);
 }
 
 function getOrCreateSheet() {
@@ -78,6 +88,14 @@ function getHeaderMap(sheet) {
   return map;
 }
 
+function formatDateCell(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm:ss');
+  }
+  return String(val);
+}
+
 function rowToPrompt(row, headerMap) {
   return {
     id: String(row[headerMap.id] || '').trim(),
@@ -85,7 +103,8 @@ function rowToPrompt(row, headerMap) {
     tags: String(row[headerMap.tags] || ''),
     prompt_content: String(row[headerMap.prompt_content] || ''),
     owner: String(row[headerMap.owner] || ''),
-    updated_at: String(row[headerMap.updated_at] || ''),
+    updated_at: formatDateCell(row[headerMap.updated_at]),
+    variables: String(row[headerMap.variables] || ''),
   };
 }
 
@@ -218,6 +237,7 @@ function doPost(e) {
         prompt_content: String(data.prompt_content || ''),
         owner: String(data.owner || '').trim(),
         updated_at: now,
+        variables: String(data.variables || '').trim(),
       };
 
       const rowWidth = Math.max(sheet.getLastColumn(), HEADERS.length);
@@ -228,6 +248,7 @@ function doPost(e) {
       rowData[headerMap.prompt_content] = newPrompt.prompt_content;
       rowData[headerMap.owner] = newPrompt.owner;
       rowData[headerMap.updated_at] = newPrompt.updated_at;
+      rowData[headerMap.variables] = newPrompt.variables;
 
       sheet.appendRow(rowData);
       return jsonResponse({ ok: true, prompt: newPrompt, syncedAt: now });
@@ -254,6 +275,7 @@ function doPost(e) {
         prompt_content: String(data.prompt_content || ''),
         owner: String(data.owner || '').trim(),
         updated_at: now,
+        variables: String(data.variables || '').trim(),
       };
 
       sheet.getRange(foundRow, headerMap.id + 1).setValue(updatedPrompt.id);
@@ -262,6 +284,7 @@ function doPost(e) {
       sheet.getRange(foundRow, headerMap.prompt_content + 1).setValue(updatedPrompt.prompt_content);
       sheet.getRange(foundRow, headerMap.owner + 1).setValue(updatedPrompt.owner);
       sheet.getRange(foundRow, headerMap.updated_at + 1).setValue(updatedPrompt.updated_at);
+      sheet.getRange(foundRow, headerMap.variables + 1).setValue(updatedPrompt.variables);
 
       return jsonResponse({ ok: true, prompt: updatedPrompt, syncedAt: now });
     }

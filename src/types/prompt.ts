@@ -5,6 +5,7 @@ export interface PromptItem {
   prompt_content: string;
   owner: string;
   updated_at: string;
+  variables?: string;
 }
 
 export type AppMode = 'gas' | 'local';

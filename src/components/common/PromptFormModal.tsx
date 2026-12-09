@@ -1,8 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { CircleNotch, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
+import {
+  CheckCircle,
+  CircleNotch,
+  PlusCircle,
+  Sparkle,
+  WarningCircle,
+  X,
+} from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
-import { parseTags } from '../../utils/promptUtils';
+import {
+  countTargetMatches,
+  parseChangeTargets,
+  parseTags,
+} from '../../utils/promptUtils';
 
 interface PromptFormModalProps {
   mode: 'create' | 'edit';
@@ -16,6 +27,7 @@ interface PromptFormModalProps {
     tags: string;
     prompt_content: string;
     owner: string;
+    variables?: string;
   }) => Promise<void>;
 }
 
@@ -31,14 +43,34 @@ export function PromptFormModal({
   const [tags, setTags] = useState(initialPrompt?.tags || '');
   const [owner, setOwner] = useState(initialPrompt?.owner || defaultOwner || '');
   const [content, setContent] = useState(initialPrompt?.prompt_content || '');
+  const [variablesText, setVariablesText] = useState(initialPrompt?.variables || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const contentRef = useRef<HTMLTextAreaElement>(null);
 
   const currentTagList = useMemo(() => parseTags(tags), [tags]);
+  const parsedTargets = useMemo(() => parseChangeTargets(variablesText), [variablesText]);
 
   function addSuggestedTag(tag: string) {
     if (currentTagList.some((t) => t.toLowerCase() === tag.toLowerCase())) return;
     setTags(currentTagList.length > 0 ? `${currentTagList.join(', ')}, ${tag}` : tag);
+  }
+
+  function addSelectionToTargets() {
+    const el = contentRef.current;
+    if (!el) return;
+    const selected = content.slice(el.selectionStart, el.selectionEnd).trim();
+    if (!selected) {
+      setError('Hãy bôi đen một cụm chữ trong ô Nội dung Prompt trước rồi bấm nút này.');
+      return;
+    }
+    if (selected.includes('\n')) {
+      setError('Mỗi đoạn hay thay đổi nên nằm gọn trên 1 dòng.');
+      return;
+    }
+    setError('');
+    if (parsedTargets.includes(selected)) return;
+    setVariablesText((prev) => (prev.trim() ? `${prev.trim()}\n${selected}` : selected));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -61,6 +93,7 @@ export function PromptFormModal({
         tags: parseTags(tags).join(', '),
         prompt_content: content,
         owner: owner.trim(),
+        variables: parsedTargets.join('\n'),
       });
       onClose();
     } catch (err) {
@@ -171,16 +204,68 @@ export function PromptFormModal({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#5C514B] mb-1.5">
-              Nội dung Prompt *
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+              <label className="text-xs font-semibold text-[#5C514B]">
+                Nội dung Prompt *
+              </label>
+              <button
+                type="button"
+                onClick={addSelectionToTargets}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9A3412] bg-[#FFEDD5] hover:bg-[#FED7AA] px-2.5 py-1 rounded-full transition cursor-pointer"
+              >
+                <PlusCircle size={13} />
+                Lấy đoạn đang bôi xuống ô thay đổi
+              </button>
+            </div>
             <textarea
-              rows={9}
+              ref={contentRef}
+              rows={8}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Dán hoặc gõ toàn bộ nội dung prompt của bạn tại đây..."
+              placeholder="Dán nguyên văn toàn bộ prompt của bạn vào đây (không cần thêm dấu ngoặc gì cả)..."
               className="w-full px-4 py-3 text-sm rounded-2xl border border-[#E7DDD5] bg-white focus:outline-none focus:border-[#E11D48] leading-relaxed resize-y transition"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#5C514B] mb-1">
+              Các đoạn hay thay đổi (không bắt buộc — mỗi dòng 1 cụm copy từ bài trên)
+            </label>
+            <textarea
+              rows={3}
+              value={variablesText}
+              onChange={(e) => setVariablesText(e.target.value)}
+              placeholder={`Mỗi dòng dán đúng 1 cụm bạn hay thay (vd:\nUng thư thận\nhttps://app.notion.com/p/...\nNgoại bệnh lý)`}
+              className="w-full px-3.5 py-2.5 text-xs font-mono rounded-2xl border border-[#E7DDD5] bg-[#FAF7F4] focus:bg-white focus:outline-none focus:border-[#E11D48] leading-relaxed resize-y transition"
+            />
+            {parsedTargets.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {parsedTargets.map((target) => {
+                  const hits = countTargetMatches(content, target);
+                  return (
+                    <span
+                      key={target}
+                      title={target}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border max-w-full ${
+                        hits > 0
+                          ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E40AF]'
+                          : 'bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]'
+                      }`}
+                    >
+                      {hits > 0 ? (
+                        <CheckCircle size={12} weight="fill" className="shrink-0 text-[#2563EB]" />
+                      ) : (
+                        <WarningCircle size={12} weight="fill" className="shrink-0 text-[#D97706]" />
+                      )}
+                      <span className="truncate max-w-[220px]">{target}</span>
+                      <span className="opacity-75 shrink-0">
+                        {hits > 0 ? `(khớp ${hits})` : '(chưa khớp trong bài)'}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {error && (
