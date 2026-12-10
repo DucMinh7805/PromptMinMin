@@ -4,7 +4,7 @@ Web App hệ thống hóa, tìm kiếm nhanh (`Ctrl + K`), điền biến `{{...
 
 ## Cấu trúc thư mục
 - `prompts-template.csv`: File 6 cột tiêu đề chuẩn (`id,title,tags,prompt_content,owner,updated_at`).
-- `gas/Code.gs`: Mã nguồn Google Apps Script API đọc/ghi trực tiếp vào tab `Prompts` (mặc định không bắt buộc mật khẩu, có thể điền `SECRET_KEY` nếu muốn).
+- `gas/Code.gs`: Mã nguồn Google Apps Script API đọc/ghi trực tiếp vào tab `Prompts` (hỗ trợ tách `READ_KEY` công khai cho bạn bè đọc và `WRITE_KEY` để máy chủ kiểm tra quyền ghi khi quản lý).
 - `web/`: Mã nguồn Frontend React + Vite + Tailwind CSS.
 
 ## Bước 1: Chuẩn bị Google Sheet & Deploy GAS

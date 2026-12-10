@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import type { PromptItem } from '../../types/prompt';
 import {
+  TASK_GROUPS,
   countTargetMatches,
   parseChangeTargets,
   parseTags,
@@ -103,7 +104,8 @@ export function PromptFormModal({
     }
   }
 
-  const unusedSuggestions = existingTags.filter(
+  const curatedSuggestions = [...TASK_GROUPS, 'Khuyên dùng', 'Bản cũ'];
+  const unusedSuggestions = Array.from(new Set([...curatedSuggestions, ...existingTags])).filter(
     (t) => !currentTagList.some((c) => c.toLowerCase() === t.toLowerCase())
   );
 
@@ -189,7 +191,7 @@ export function PromptFormModal({
             {unusedSuggestions.length > 0 && (
               <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                 <span className="text-[11px] text-[#8A7E77]">Gợi ý:</span>
-                {unusedSuggestions.slice(0, 8).map((tag) => (
+                {unusedSuggestions.slice(0, 12).map((tag) => (
                   <button
                     key={tag}
                     type="button"

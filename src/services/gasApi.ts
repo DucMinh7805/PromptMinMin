@@ -15,7 +15,7 @@ export function loadUiStyle(): UiStyle {
   if (saved === 'bento' || saved === 'editorial' || saved === 'journal') {
     return saved;
   }
-  return 'journal';
+  return 'bento';
 }
 
 export function saveUiStyle(style: UiStyle): void {
@@ -110,6 +110,7 @@ interface GasMutateResponse {
   syncedAt?: string;
   sheetName?: string;
   count?: number;
+  writeProtected?: boolean;
   error?: string;
 }
 
@@ -169,6 +170,10 @@ async function postToGas(
 
 export async function pingGas(gasUrl: string, passcode: string) {
   return postToGas(gasUrl, { action: 'ping', key: passcode });
+}
+
+export async function verifyWriteInGas(gasUrl: string, passcode: string) {
+  return postToGas(gasUrl, { action: 'verify_write', key: passcode });
 }
 
 export async function createPromptInGas(

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, WarningCircle, X } from '@phosphor-icons/react';
-import type { AppConfig, PromptItem, SortMode, UiStyle } from './types/prompt';
+import type { AppConfig, PromptItem, SortMode, TaskGroup, UiStyle } from './types/prompt';
 import {
   createPromptInGas,
   deletePromptInGas,
@@ -18,19 +18,59 @@ import {
   saveUiStyle,
   updatePromptInGas,
 } from './services/gasApi';
-import { copyToClipboard, formatDateTimeNow, parseSortableDate, parseTags } from './utils/promptUtils';
+import {
+  TASK_GROUPS,
+  buildShareUrl,
+  copyToClipboard,
+  formatDateTimeNow,
+  getPromptMeta,
+  hasPromptVariables,
+  matchesPromptSearch,
+  parseSortableDate,
+  parseTags,
+} from './utils/promptUtils';
 import { JournalView } from './components/views/JournalView';
 import { BentoView } from './components/views/BentoView';
 import { EditorialView } from './components/views/EditorialView';
-import type { StatItem, WorkspaceViewProps } from './components/views/viewTypes';
+import type { StatItem, TaskGroupStat, WorkspaceViewProps } from './components/views/viewTypes';
 import { PromptFormModal } from './components/common/PromptFormModal';
 import { PromptDetailModal } from './components/common/PromptDetailModal';
-import { SettingsModal } from './components/SettingsModal';
+import { ManagementModal } from './components/common/ManagementModal';
+import { ManualCopyModal } from './components/common/ManualCopyModal';
 import { CommandPalette } from './components/CommandPalette';
 
 interface ToastState {
   type: 'success' | 'error';
   message: string;
+}
+
+const DEFAULT_PAGE_TITLE = 'Kho Prompt Y Khoa · Tìm, điền & sao chép nhanh';
+const DEFAULT_PAGE_DESC =
+  'Thư viện prompt Y khoa gọn nhẹ: soạn bài Notion, đi lâm sàng, học AVCN, đọc điện tâm đồ (ECG) và tạo quiz ôn thi.';
+
+function updateHeadMeta(title: string, description: string) {
+  document.title = title;
+  const selectors = [
+    ['meta[name="description"]', description],
+    ['meta[property="og:title"]', title],
+    ['meta[property="og:description"]', description],
+    ['meta[name="twitter:title"]', title],
+    ['meta[name="twitter:description"]', description],
+  ] as const;
+
+  for (const [selector, content] of selectors) {
+    const el = document.querySelector(selector);
+    if (el) el.setAttribute('content', content);
+  }
+}
+
+function getInitialPromptParam(): string | null {
+  try {
+    const param = new URLSearchParams(window.location.search).get('prompt');
+    return param ? param.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function App() {
@@ -45,20 +85,41 @@ export function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTaskGroup, setSelectedTaskGroup] = useState<TaskGroup | null>(null);
+  const [onlyRecommended, setOnlyRecommended] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedOwner, setSelectedOwner] = useState('');
   const [onlyPinned, setOnlyPinned] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('pinned_first');
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detailModalId, setDetailModalId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const param = getInitialPromptParam();
+    if (!param) return null;
+    const cached = loadCachedPrompts();
+    const matched = cached.find((p) => p.id.toLowerCase() === param.toLowerCase());
+    return matched ? matched.id : null;
+  });
+  const [detailModalState, setDetailModalState] = useState<{
+    id: string;
+    focusVariables?: boolean;
+  } | null>(() => {
+    const param = getInitialPromptParam();
+    if (!param) return null;
+    const cached = loadCachedPrompts();
+    const matched = cached.find((p) => p.id.toLowerCase() === param.toLowerCase());
+    return matched ? { id: matched.id, focusVariables: false } : null;
+  });
   const [editorState, setEditorState] = useState<{
     open: boolean;
     mode: 'create' | 'edit';
     prompt?: PromptItem;
   }>({ open: false, mode: 'create' });
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(false);
+  const [manualCopyState, setManualCopyState] = useState<{
+    text: string;
+    label: string;
+  } | null>(null);
 
   const showToast = useCallback((type: ToastState['type'], message: string) => {
     setToast({ type, message });
@@ -102,6 +163,7 @@ export function App() {
   );
 
   const initialConfigRef = useRef(config);
+  const initialShareParamRef = useRef(getInitialPromptParam());
   useEffect(() => {
     const saved = initialConfigRef.current;
     if (saved.mode !== 'gas' || !saved.gasUrl) return;
@@ -115,6 +177,18 @@ export function App() {
         setLastSync(ts);
         saveLastSync(ts);
         setSyncError('');
+
+        const shareParam = initialShareParamRef.current;
+        if (shareParam) {
+          initialShareParamRef.current = null;
+          const matched = res.prompts.find(
+            (p) => p.id.toLowerCase() === shareParam.toLowerCase()
+          );
+          if (matched) {
+            setSelectedId(matched.id);
+            setDetailModalState({ id: matched.id, focusVariables: false });
+          }
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -125,23 +199,96 @@ export function App() {
     };
   }, []);
 
+  const openDetailModal = useCallback(
+    (prompt: PromptItem, options?: { focusVariables?: boolean }) => {
+      setSelectedId(prompt.id);
+      setDetailModalState({ id: prompt.id, focusVariables: options?.focusVariables });
+      try {
+        const currentParam = new URLSearchParams(window.location.search).get('prompt');
+        const nextUrl = buildShareUrl(prompt.id);
+        if (currentParam === prompt.id) {
+          window.history.replaceState({ promptId: prompt.id }, '', nextUrl);
+        } else {
+          window.history.pushState({ promptId: prompt.id }, '', nextUrl);
+        }
+      } catch {
+        // Ignore history errors
+      }
+    },
+    []
+  );
+
+  const closeDetailModal = useCallback(() => {
+    setDetailModalState(null);
+    try {
+      const currentParam = new URLSearchParams(window.location.search).get('prompt');
+      if (currentParam !== null) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore history errors
+    }
+  }, []);
+
+  useEffect(() => {
+    function onPopState() {
+      const nextParam = getInitialPromptParam();
+      if (!nextParam) {
+        setDetailModalState(null);
+        return;
+      }
+      const matched = prompts.find((p) => p.id.toLowerCase() === nextParam.toLowerCase());
+      if (matched) {
+        setSelectedId(matched.id);
+        setDetailModalState({ id: matched.id, focusVariables: false });
+      }
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [prompts]);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        if (paletteOpen) setPaletteOpen(false);
+        if (manualCopyState) setManualCopyState(null);
+        else if (paletteOpen) setPaletteOpen(false);
         else if (editorState.open) setEditorState({ open: false, mode: 'create' });
-        else if (settingsOpen) setSettingsOpen(false);
-        else if (detailModalId) setDetailModalId(null);
+        else if (managementOpen) setManagementOpen(false);
+        else if (detailModalState) closeDetailModal();
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paletteOpen, editorState.open, settingsOpen, detailModalId]);
+  }, [
+    manualCopyState,
+    paletteOpen,
+    editorState.open,
+    managementOpen,
+    detailModalState,
+    closeDetailModal,
+  ]);
 
   const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+
+  const taskGroupStats: TaskGroupStat[] = useMemo(() => {
+    const counts = new Map<TaskGroup, number>();
+    for (const g of TASK_GROUPS) counts.set(g, 0);
+    for (const p of prompts) {
+      const meta = getPromptMeta(p);
+      for (const g of meta.taskGroups) {
+        counts.set(g, (counts.get(g) || 0) + 1);
+      }
+    }
+    return TASK_GROUPS.map((name) => ({ name, count: counts.get(name) || 0 }));
+  }, [prompts]);
+
+  const recommendedCount = useMemo(
+    () => prompts.filter((p) => getPromptMeta(p).status === 'recommended').length,
+    [prompts]
+  );
 
   const tagStats: StatItem[] = useMemo(() => {
     const counts = new Map<string, number>();
@@ -168,9 +315,11 @@ export function App() {
   }, [prompts]);
 
   const filteredPrompts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const list = prompts.filter((p) => {
+      const meta = getPromptMeta(p);
       if (onlyPinned && !pinnedSet.has(p.id)) return false;
+      if (onlyRecommended && meta.status !== 'recommended') return false;
+      if (selectedTaskGroup && !meta.taskGroups.includes(selectedTaskGroup)) return false;
       if (selectedOwner && p.owner.trim() !== selectedOwner) return false;
 
       if (selectedTags.length > 0) {
@@ -179,20 +328,27 @@ export function App() {
         if (!matchesAll) return false;
       }
 
-      if (q) {
-        const haystack = [p.id, p.title, p.tags, p.prompt_content, p.owner]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
+      if (searchQuery.trim() && !matchesPromptSearch(p, searchQuery)) {
+        return false;
       }
 
       return true;
     });
 
+    const statusScore = (p: PromptItem) => {
+      const meta = getPromptMeta(p);
+      if (meta.status === 'recommended') return 3;
+      if (meta.status === 'legacy') return 0;
+      return meta.isGeneralNonCore ? 1 : 2;
+    };
+
     return [...list].sort((a, b) => {
       if (sortMode === 'pinned_first') {
         const pinDiff = Number(pinnedSet.has(b.id)) - Number(pinnedSet.has(a.id));
         if (pinDiff !== 0) return pinDiff;
+
+        const rankDiff = statusScore(b) - statusScore(a);
+        if (rankDiff !== 0) return rankDiff;
       }
       if (sortMode === 'title_asc') {
         return a.title.localeCompare(b.title, 'vi');
@@ -201,7 +357,17 @@ export function App() {
       if (dateDiff !== 0) return dateDiff;
       return b.id.localeCompare(a.id);
     });
-  }, [prompts, searchQuery, onlyPinned, pinnedSet, selectedOwner, selectedTags, sortMode]);
+  }, [
+    prompts,
+    searchQuery,
+    onlyPinned,
+    onlyRecommended,
+    selectedTaskGroup,
+    pinnedSet,
+    selectedOwner,
+    selectedTags,
+    sortMode,
+  ]);
 
   const selectedPrompt = useMemo(() => {
     if (filteredPrompts.length === 0) return null;
@@ -209,9 +375,22 @@ export function App() {
   }, [filteredPrompts, selectedId]);
 
   const activeDetailModalPrompt = useMemo(
-    () => prompts.find((p) => p.id === detailModalId) || null,
-    [prompts, detailModalId]
+    () => (detailModalState ? prompts.find((p) => p.id === detailModalState.id) || null : null),
+    [prompts, detailModalState]
   );
+
+  // Sync page title & meta tags when viewing a specific prompt
+  useEffect(() => {
+    if (activeDetailModalPrompt) {
+      const meta = getPromptMeta(activeDetailModalPrompt);
+      updateHeadMeta(
+        `${activeDetailModalPrompt.title} · Kho Prompt Y Khoa`,
+        meta.purpose
+      );
+    } else {
+      updateHeadMeta(DEFAULT_PAGE_TITLE, DEFAULT_PAGE_DESC);
+    }
+  }, [activeDetailModalPrompt]);
 
   function handleTogglePin(id: string) {
     setPinnedIds((prev) => {
@@ -223,6 +402,8 @@ export function App() {
 
   function handleToggleTag(tag: string) {
     setOnlyPinned(false);
+    setOnlyRecommended(false);
+    setSelectedTaskGroup(null);
     setSelectedOwner('');
     setSelectedTags((prev) => (prev.includes(tag) ? [] : [tag]));
   }
@@ -231,6 +412,8 @@ export function App() {
     setOnlyPinned((prev) => {
       const next = !prev;
       if (next) {
+        setOnlyRecommended(false);
+        setSelectedTaskGroup(null);
         setSelectedTags([]);
         setSelectedOwner('');
       }
@@ -238,18 +421,77 @@ export function App() {
     });
   }
 
+  function handleToggleOnlyRecommended() {
+    setOnlyRecommended((prev) => {
+      const next = !prev;
+      if (next) {
+        setOnlyPinned(false);
+        setSelectedTaskGroup(null);
+        setSelectedTags([]);
+        setSelectedOwner('');
+      }
+      return next;
+    });
+  }
+
+  function handleSelectTaskGroup(group: TaskGroup | null) {
+    setOnlyPinned(false);
+    setOnlyRecommended(false);
+    setSelectedTags([]);
+    setSelectedOwner('');
+    setSelectedTaskGroup(group);
+  }
+
   function handleSelectOwner(owner: string) {
     setOnlyPinned(false);
+    setOnlyRecommended(false);
+    setSelectedTaskGroup(null);
     setSelectedTags([]);
     setSelectedOwner((prev) => (prev === owner ? '' : owner));
   }
 
   function handleSelectAll() {
     setSearchQuery('');
+    setSelectedTaskGroup(null);
+    setOnlyRecommended(false);
     setSelectedTags([]);
     setSelectedOwner('');
     setOnlyPinned(false);
   }
+
+  const handleSharePrompt = useCallback(
+    async (prompt: PromptItem) => {
+      const shareUrl = buildShareUrl(prompt.id);
+      const meta = getPromptMeta(prompt);
+      const isMobileUa =
+        typeof navigator !== 'undefined' &&
+        /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+
+      if (isMobileUa && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: prompt.title || 'Kho Prompt Y Khoa',
+            text: meta.purpose,
+            url: shareUrl,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+
+      const ok = await copyToClipboard(shareUrl);
+      if (ok) {
+        showToast('success', `Đã sao chép link chia sẻ (${prompt.id})`);
+      } else {
+        setManualCopyState({
+          text: shareUrl,
+          label: `Link chia sẻ: ${prompt.title || prompt.id}`,
+        });
+      }
+    },
+    [showToast]
+  );
 
   async function handleSavePrompt(data: {
     id?: string;
@@ -277,7 +519,6 @@ export function App() {
           return next;
         });
         setSelectedId(res.prompt.id);
-        if (detailModalId === data.id) setDetailModalId(res.prompt.id);
         if (res.syncedAt) {
           setLastSync(res.syncedAt);
           saveLastSync(res.syncedAt);
@@ -369,12 +610,11 @@ export function App() {
       return next;
     });
     if (selectedId === id) setSelectedId(null);
-    if (detailModalId === id) setDetailModalId(null);
+    if (detailModalState?.id === id) closeDetailModal();
     showToast('success', `Đã xóa ${id}`);
   }
 
   function handleDuplicate(prompt: PromptItem) {
-    setDetailModalId(null);
     setEditorState({
       open: true,
       mode: 'create',
@@ -394,40 +634,43 @@ export function App() {
     onChangeStyle: handleChangeStyle,
     config,
     syncing,
-    lastSync,
     prompts,
     filteredPrompts,
     selectedPrompt,
     pinnedSet,
     pinnedCount,
+    recommendedCount,
     onlyPinned,
+    onlyRecommended,
+    selectedTaskGroup,
     selectedTags,
     selectedOwner,
     searchQuery,
     sortMode,
+    taskGroupStats,
     tagStats,
     ownerStats,
+    detailModalOpen: Boolean(activeDetailModalPrompt),
     onSelectAll: handleSelectAll,
     onToggleOnlyPinned: handleToggleOnlyPinned,
+    onToggleOnlyRecommended: handleToggleOnlyRecommended,
+    onSelectTaskGroup: handleSelectTaskGroup,
     onToggleTag: handleToggleTag,
     onSelectOwner: handleSelectOwner,
     onSearchChange: setSearchQuery,
     onSortChange: setSortMode,
     onSelectPrompt: (item) => setSelectedId(item.id),
-    onOpenDetailModal: (item) => setDetailModalId(item.id),
-    onOpenCreate: () => setEditorState({ open: true, mode: 'create' }),
-    onOpenEdit: (item) => setEditorState({ open: true, mode: 'edit', prompt: item }),
-    onDuplicate: handleDuplicate,
-    onDelete: handleDeletePrompt,
+    onOpenDetailModal: openDetailModal,
+    onSharePrompt: handleSharePrompt,
     onTogglePin: handleTogglePin,
     onCopied: (label) => showToast('success', `Đã sao chép: ${label}`),
-    onSync: () => syncFromGas(config, false),
+    onCopyBlocked: (text, label) => setManualCopyState({ text, label }),
     onOpenPalette: () => setPaletteOpen(true),
-    onOpenSettings: () => setSettingsOpen(true),
+    onOpenManagement: () => setManagementOpen(true),
   };
 
   return (
-    <div className="min-h-[100dvh] h-[100dvh] flex flex-col overflow-hidden">
+    <div className="min-h-[100dvh] h-[100dvh] w-full max-w-[100vw] flex flex-col overflow-hidden">
       {syncError && (
         <div className="shrink-0 bg-[#FFE4EA] border-b border-[#FECDD6] px-4 py-1.5 flex items-center justify-between text-xs text-[#BE123C]">
           <span className="inline-flex items-center gap-2">
@@ -446,26 +689,53 @@ export function App() {
       )}
 
       <div className="flex-1 min-h-0 overflow-hidden">
-        {uiStyle === 'journal' && <JournalView {...viewProps} />}
         {uiStyle === 'bento' && <BentoView {...viewProps} />}
+        {uiStyle === 'journal' && <JournalView {...viewProps} />}
         {uiStyle === 'editorial' && <EditorialView {...viewProps} />}
       </div>
 
-      {/* Bento Detail Modal */}
+      {/* Prompt Detail & Fill Modal */}
       <AnimatePresence>
         {activeDetailModalPrompt && (
           <PromptDetailModal
             prompt={activeDetailModalPrompt}
+            focusVariables={detailModalState?.focusVariables}
             isPinned={pinnedSet.has(activeDetailModalPrompt.id)}
             onTogglePin={handleTogglePin}
-            onClose={() => setDetailModalId(null)}
-            onEdit={(item) => {
-              setDetailModalId(null);
-              setEditorState({ open: true, mode: 'edit', prompt: item });
+            onSwitchPrompt={(targetId) => {
+              const found = prompts.find((p) => p.id === targetId);
+              if (found) openDetailModal(found);
             }}
+            onShare={handleSharePrompt}
+            onClose={closeDetailModal}
+            onCopied={(label) => showToast('success', `Đã sao chép: ${label}`)}
+            onCopyBlocked={(text, label) => setManualCopyState({ text, label })}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Management Area (Create / Edit / Duplicate / Delete / Sync / Settings / Backup) */}
+      <AnimatePresence>
+        {managementOpen && (
+          <ManagementModal
+            config={config}
+            prompts={prompts}
+            syncing={syncing}
+            lastSync={lastSync}
+            onSync={() => syncFromGas(config, false)}
+            onOpenCreate={() => setEditorState({ open: true, mode: 'create' })}
+            onOpenEdit={(item) => setEditorState({ open: true, mode: 'edit', prompt: item })}
             onDuplicate={handleDuplicate}
             onDelete={handleDeletePrompt}
-            onCopied={(label) => showToast('success', `Đã sao chép: ${label}`)}
+            onSaveConfig={(next) => {
+              saveConfig(next);
+              setConfig(next);
+              showToast('success', 'Đã lưu cài đặt.');
+              if (next.mode === 'gas' && next.gasUrl) {
+                syncFromGas(next, false);
+              }
+            }}
+            onClose={() => setManagementOpen(false)}
           />
         )}
       </AnimatePresence>
@@ -484,22 +754,14 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Settings Modal */}
+      {/* Manual Copy Fallback Modal when Clipboard is Blocked */}
       <AnimatePresence>
-        {settingsOpen && (
-          <SettingsModal
-            config={config}
-            prompts={prompts}
-            lastSync={lastSync}
-            onSaveConfig={(next) => {
-              saveConfig(next);
-              setConfig(next);
-              showToast('success', 'Đã lưu cài đặt.');
-              if (next.mode === 'gas' && next.gasUrl) {
-                syncFromGas(next, false);
-              }
-            }}
-            onClose={() => setSettingsOpen(false)}
+        {manualCopyState && (
+          <ManualCopyModal
+            label={manualCopyState.label}
+            text={manualCopyState.text}
+            onSuccess={(label) => showToast('success', `Đã sao chép: ${label}`)}
+            onClose={() => setManualCopyState(null)}
           />
         )}
       </AnimatePresence>
@@ -509,26 +771,30 @@ export function App() {
         open={paletteOpen}
         prompts={prompts}
         uiStyle={uiStyle}
-        canSync={config.mode === 'gas' && Boolean(config.gasUrl)}
         onClose={() => setPaletteOpen(false)}
-        onSelectPrompt={(item) => {
-          if (!filteredPrompts.some((p) => p.id === item.id)) {
-            handleSelectAll();
-          }
+        onSelectPrompt={(item, options) => {
           setSelectedId(item.id);
-          if (uiStyle === 'bento') setDetailModalId(item.id);
+          if (uiStyle === 'bento' || options?.focusVariables) {
+            openDetailModal(item, options);
+          }
         }}
         onCopyPrompt={async (item) => {
+          if (hasPromptVariables(item)) {
+            openDetailModal(item, { focusVariables: true });
+            return;
+          }
           const ok = await copyToClipboard(item.prompt_content);
-          showToast(
-            ok ? 'success' : 'error',
-            ok ? `Đã sao chép: ${item.title || item.id}` : 'Trình duyệt chặn truy cập clipboard.'
-          );
+          if (ok) {
+            showToast('success', `Đã sao chép: ${item.title || item.id}`);
+          } else {
+            setManualCopyState({
+              text: item.prompt_content,
+              label: item.title || item.id,
+            });
+          }
         }}
-        onCreatePrompt={() => setEditorState({ open: true, mode: 'create' })}
-        onSync={() => syncFromGas(config, false)}
         onChangeStyle={handleChangeStyle}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenManagement={() => setManagementOpen(true)}
       />
 
       {/* Toast */}
@@ -539,7 +805,7 @@ export function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-            className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-lg border text-xs font-semibold ${
+            className={`fixed bottom-4 right-4 z-[70] flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-lg border text-xs font-semibold ${
               toast.type === 'success'
                 ? 'bg-[#2B2523] text-white border-[#3F3633]'
                 : 'bg-[#FFE4EA] text-[#9F1239] border-[#FECDD6]'

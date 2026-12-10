@@ -1,25 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowsClockwise,
   Check,
   CopySimple,
-  GearSix,
-  Hash,
   Heart,
   List,
   MagnifyingGlass,
-  Plus,
+  SealCheck,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkle,
   SquaresFour,
-  User,
   X,
 } from '@phosphor-icons/react';
 import {
   BENTO_PALETTES,
   copyToClipboard,
-  parseChangeTargets,
-  parseTags,
+  getPromptMeta,
+  hasPromptVariables,
 } from '../../utils/promptUtils';
 import { BentoSticker, EtherealMLogo, MedicalClipboardDoodle } from '../MedicalStickers';
 import { StyleSwitcher } from '../common/StyleSwitcher';
@@ -29,49 +27,81 @@ export function BentoView(props: WorkspaceViewProps) {
   const {
     uiStyle,
     onChangeStyle,
-    config,
-    syncing,
     prompts,
     filteredPrompts,
     pinnedSet,
     pinnedCount,
+    recommendedCount,
     onlyPinned,
+    onlyRecommended,
+    selectedTaskGroup,
     selectedTags,
     selectedOwner,
     searchQuery,
-    tagStats,
-    ownerStats,
+    taskGroupStats,
+    detailModalOpen,
     onSelectAll,
     onToggleOnlyPinned,
-    onToggleTag,
-    onSelectOwner,
+    onToggleOnlyRecommended,
+    onSelectTaskGroup,
     onSearchChange,
     onOpenDetailModal,
-    onOpenCreate,
     onTogglePin,
     onCopied,
-    onSync,
-    onOpenSettings,
+    onCopyBlocked,
+    onOpenManagement,
   } = props;
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const isAll = !onlyPinned && selectedTags.length === 0 && !selectedOwner;
+  const mainScrollRef = useRef<HTMLElement>(null);
+  const savedScrollTopRef = useRef(0);
+  const wasDetailOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (wasDetailOpenRef.current && !detailModalOpen) {
+      const targetTop = savedScrollTopRef.current;
+      requestAnimationFrame(() => {
+        if (mainScrollRef.current) {
+          mainScrollRef.current.scrollTop = targetTop;
+        }
+      });
+    }
+    wasDetailOpenRef.current = detailModalOpen;
+  }, [detailModalOpen]);
+
+  function openCardDetail(
+    prompt: (typeof filteredPrompts)[number],
+    options?: { focusVariables?: boolean }
+  ) {
+    savedScrollTopRef.current = mainScrollRef.current?.scrollTop ?? 0;
+    onOpenDetailModal(prompt, options);
+  }
+
+  const isAll =
+    !onlyPinned &&
+    !onlyRecommended &&
+    !selectedTaskGroup &&
+    selectedTags.length === 0 &&
+    !selectedOwner;
 
   async function quickCopy(e: React.MouseEvent, id: string, text: string, title: string) {
     e.stopPropagation();
     const ok = await copyToClipboard(text);
-    if (!ok) return;
+    if (!ok) {
+      onCopyBlocked(text, title || id);
+      return;
+    }
     setCopiedId(id);
     onCopied(title || id);
     setTimeout(() => setCopiedId(null), 1400);
   }
 
   const sidebarContent = (
-    <div className="h-full w-[224px] bg-white border-r border-[#EFEAE4] flex flex-col select-none">
+    <div className="h-full w-[228px] bg-white border-r border-[#EFEAE4] flex flex-col select-none">
       <div className="p-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <EtherealMLogo size={36} variant="rose" />
+          <EtherealMLogo size={34} variant="rose" />
           <div>
             <div className="text-sm font-bold text-[#2B2523]">Kho Prompt</div>
             <div className="text-[11px] text-[#8A7E77]">Thư viện Y khoa</div>
@@ -80,6 +110,7 @@ export function BentoView(props: WorkspaceViewProps) {
         <button
           type="button"
           onClick={() => setMobileMenu(false)}
+          aria-label="Đóng menu"
           className="lg:hidden p-1 text-[#8A7E77]"
         >
           <X size={16} />
@@ -110,6 +141,29 @@ export function BentoView(props: WorkspaceViewProps) {
           <button
             type="button"
             onClick={() => {
+              onToggleOnlyRecommended();
+              setMobileMenu(false);
+            }}
+            className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-[13px] transition cursor-pointer ${
+              onlyRecommended
+                ? 'bg-[#DCFCE7] text-[#166534] font-semibold'
+                : 'text-[#6E625B] hover:bg-[#FAF6F1]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <SealCheck
+                size={16}
+                weight={onlyRecommended ? 'fill' : 'regular'}
+                className="text-[#16A34A]"
+              />
+              Khuyên dùng
+            </span>
+            <span className="text-xs opacity-65">{recommendedCount}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               onToggleOnlyPinned();
               setMobileMenu(false);
             }}
@@ -127,96 +181,56 @@ export function BentoView(props: WorkspaceViewProps) {
           </button>
         </div>
 
-        {tagStats.length > 0 && (
-          <div>
-            <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">Tags</div>
-            <div className="space-y-1">
-              {tagStats.map((t) => {
-                const active = selectedTags.includes(t.name);
-                return (
-                  <button
-                    key={t.name}
-                    type="button"
-                    onClick={() => {
-                      onToggleTag(t.name);
-                      setMobileMenu(false);
-                    }}
-                    className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between text-[12.5px] transition cursor-pointer ${
-                      active
-                        ? 'bg-[#EDE9FE] text-[#5B21B6] font-semibold'
-                        : 'text-[#6E625B] hover:bg-[#FAF6F1]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 truncate">
-                      <Hash size={13} />
-                      <span className="truncate">{t.name}</span>
-                    </span>
-                    <span className="text-[11px] opacity-65">{t.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+        <div>
+          <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">
+            Gom theo việc
           </div>
-        )}
-
-        {ownerStats.length > 0 && (
-          <div>
-            <div className="px-3 mb-1.5 text-[11px] font-semibold text-[#9B8E86]">Thành viên</div>
-            <div className="space-y-1">
-              {ownerStats.map((o) => (
+          <div className="space-y-1">
+            {taskGroupStats.map((g) => {
+              const active = selectedTaskGroup === g.name;
+              return (
                 <button
-                  key={o.name}
+                  key={g.name}
                   type="button"
                   onClick={() => {
-                    onSelectOwner(selectedOwner === o.name ? '' : o.name);
+                    onSelectTaskGroup(active ? null : g.name);
                     setMobileMenu(false);
                   }}
-                  className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between text-[12.5px] transition cursor-pointer ${
-                    selectedOwner === o.name
-                      ? 'bg-[#FFF5D6] text-[#854D0E] font-semibold'
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-[13px] transition cursor-pointer ${
+                    active
+                      ? 'bg-[#EDE9FE] text-[#5B21B6] font-semibold'
                       : 'text-[#6E625B] hover:bg-[#FAF6F1]'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <User size={13} />
-                    <span>{o.name}</span>
-                  </span>
-                  <span className="text-[11px] opacity-65">{o.count}</span>
+                  <span className="truncate">{g.name}</span>
+                  <span className="text-[11px] opacity-65">{g.count}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        )}
+        </div>
       </div>
 
-      <div className="p-3 border-t border-[#F2ECE6] flex items-center gap-1.5">
-        {config.mode === 'gas' && (
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={onSync}
-            className="flex-1 py-2 px-2.5 rounded-xl bg-[#FAF6F1] hover:bg-[#F2ECE6] text-xs font-medium text-[#5C514B] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <ArrowsClockwise size={14} className={syncing ? 'animate-spin' : ''} />
-            Đồng bộ
-          </button>
-        )}
+      <div className="p-3 border-t border-[#F2ECE6]">
         <button
           type="button"
-          onClick={onOpenSettings}
-          className="flex-1 py-2 px-2.5 rounded-xl bg-[#FAF6F1] hover:bg-[#F2ECE6] text-xs font-medium text-[#5C514B] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          onClick={() => {
+            setMobileMenu(false);
+            onOpenManagement();
+          }}
+          className="w-full py-2.5 px-3 rounded-xl bg-[#FAF6F1] hover:bg-[#F2ECE6] text-xs font-semibold text-[#5C514B] inline-flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <GearSix size={14} />
-          Cài đặt
+          <ShieldCheck size={15} className="text-[#E11D48]" />
+          <span>Quản lý kho</span>
         </button>
       </div>
     </div>
   );
 
   return (
-    <div className="h-full flex flex-col bg-[#FAF8F5] text-[#2B2523] overflow-hidden">
+    <div className="h-full w-full max-w-full flex flex-col bg-[#FAF8F5] text-[#2B2523] overflow-hidden">
       {/* Top Bar */}
-      <header className="h-14 px-2.5 sm:px-6 bg-white border-b border-[#EFEAE4] flex items-center justify-between gap-2 shrink-0">
+      <header className="h-14 w-full px-2.5 sm:px-6 bg-white border-b border-[#EFEAE4] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <button
             type="button"
@@ -226,7 +240,7 @@ export function BentoView(props: WorkspaceViewProps) {
           >
             <List size={18} />
           </button>
-          <span className="lg:hidden">
+          <span className="lg:hidden shrink-0">
             <EtherealMLogo size={28} variant="rose" />
           </span>
           <StyleSwitcher value={uiStyle} onChange={onChangeStyle} />
@@ -241,13 +255,14 @@ export function BentoView(props: WorkspaceViewProps) {
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm prompt học Y..."
+            placeholder="Tìm prompt (vd: ECG, điện tim, AVCN, quiz...)"
             className="w-full h-9.5 pl-9.5 pr-8 text-xs rounded-full bg-[#FAF6F1] border border-[#ECE4DC] focus:bg-white focus:outline-none focus:border-[#F43F5E] transition"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
+              aria-label="Xóa từ khóa"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9B8E86]"
             >
               <X size={13} />
@@ -255,34 +270,19 @@ export function BentoView(props: WorkspaceViewProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {config.mode === 'gas' && (
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={onSync}
-              aria-label="Đồng bộ Sheet"
-              title="Đồng bộ Sheet"
-              className="lg:hidden p-2 rounded-full bg-[#FAF6F1] hover:bg-[#EFE6DC] text-[#5C514B] cursor-pointer"
-            >
-              <ArrowsClockwise size={15} className={syncing ? 'animate-spin' : ''} />
-            </button>
-          )}
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={onOpenCreate}
-            className="h-9 px-3 sm:px-4 rounded-full bg-[#F43F5E] hover:bg-[#E11D48] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(244,63,94,0.25)] cursor-pointer"
-          >
-            <Plus size={15} weight="bold" />
-            <span className="sm:hidden">Mới</span>
-            <span className="hidden sm:inline">Tạo Prompt</span>
-          </motion.button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenManagement}
+          aria-label="Quản lý"
+          title="Quản lý kho"
+          className="h-8.5 sm:h-9 px-2.5 sm:px-3.5 rounded-full bg-[#FAF6F1] hover:bg-[#F2ECE6] border border-[#ECE4DC] text-[#5C514B] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <ShieldCheck size={15} className="text-[#E11D48]" />
+          <span className="hidden sm:inline">Quản lý</span>
+        </button>
       </header>
 
-      <div className="flex-1 min-h-0 flex">
+      <div className="flex-1 min-h-0 min-w-0 w-full flex">
         <aside className="hidden lg:block h-full shrink-0">{sidebarContent}</aside>
         {mobileMenu && (
           <div className="fixed inset-0 z-40 lg:hidden flex">
@@ -292,171 +292,240 @@ export function BentoView(props: WorkspaceViewProps) {
         )}
 
         {/* Bento Gallery */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {/* Mobile search */}
-          <div className="sm:hidden mb-4 relative">
-            <MagnifyingGlass
-              size={15}
-              className="text-[#9B8E86] absolute left-3.5 top-1/2 -translate-y-1/2"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Tìm prompt học Y..."
-              className="w-full h-9.5 pl-9.5 pr-8 text-xs rounded-full bg-white border border-[#ECE4DC] focus:outline-none"
-            />
-          </div>
-
-          {filteredPrompts.length === 0 ? (
-            <div className="max-w-lg mx-auto mt-10 bg-[#FFF5D6] border border-[#F5DF9D] rounded-3xl p-8 text-center space-y-4">
-              <div className="flex justify-center">
-                <MedicalClipboardDoodle size={108} />
-              </div>
-              <h2 className="text-lg font-bold text-[#573B0B]">
-                {prompts.length === 0
-                  ? 'Bảng sticker Prompt đang đợi bạn!'
-                  : 'Không tìm thấy prompt nào'}
-              </h2>
-              <p className="text-xs text-[#785923] leading-relaxed">
-                {prompts.length === 0
-                  ? 'Mỗi prompt bạn tạo hoặc đồng bộ từ Google Sheet sẽ hóa thành một thẻ pastel có sticker Y khoa cực dễ thương.'
-                  : 'Thử đổi từ khóa hoặc xóa bộ lọc nhé.'}
-              </p>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={prompts.length === 0 ? onOpenCreate : onSelectAll}
-                className="px-5 py-2.5 rounded-full bg-[#F43F5E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(244,63,94,0.28)] cursor-pointer"
-              >
-                <Sparkle size={15} weight="duotone" />
-                {prompts.length === 0 ? 'Tạo thẻ Prompt đầu tiên' : 'Xem tất cả'}
-              </motion.button>
+        <main ref={mainScrollRef} className="flex-1 min-w-0 w-full overflow-y-auto overflow-x-hidden p-3.5 sm:p-6">
+          <div className="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 sm:space-y-4">
+            {/* Mobile search at top */}
+            <div className="sm:hidden relative">
+              <MagnifyingGlass
+                size={15}
+                className="text-[#9B8E86] absolute left-3.5 top-1/2 -translate-y-1/2"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Tìm prompt (ECG, điện tim, AVCN...)"
+                className="w-full h-10 pl-9.5 pr-9 text-xs rounded-full bg-white border border-[#ECE4DC] focus:outline-none focus:border-[#F43F5E]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  aria-label="Xóa từ khóa"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9B8E86]"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {filteredPrompts.map((item, idx) => {
-                const palette = BENTO_PALETTES[idx % BENTO_PALETTES.length];
-                const tags = parseTags(item.tags);
-                const targetsCount = parseChangeTargets(item.variables).length;
-                const pinned = pinnedSet.has(item.id);
 
+            {/* Quick task-group pills (1-tap on mobile & desktop) */}
+            <div className="w-full max-w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={onSelectAll}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                  isAll
+                    ? 'bg-[#2B2523] border-[#2B2523] text-white'
+                    : 'bg-white border-[#EAE0D8] text-[#5C514B] hover:bg-[#FAF6F1]'
+                }`}
+              >
+                Tất cả ({prompts.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleOnlyRecommended}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 transition cursor-pointer ${
+                  onlyRecommended
+                    ? 'bg-[#166534] border-[#166534] text-white'
+                    : 'bg-white border-[#EAE0D8] text-[#166534] hover:bg-[#DCFCE7]/50'
+                }`}
+              >
+                <SealCheck size={13} weight="fill" />
+                <span>Khuyên dùng</span>
+              </button>
+
+              {taskGroupStats.map((g) => {
+                const active = selectedTaskGroup === g.name;
                 return (
-                  <motion.div
-                    key={item.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -4, rotate: idx % 2 === 0 ? 0.35 : -0.35 }}
-                    transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.22) }}
-                    onClick={() => onOpenDetailModal(item)}
-                    className={`rounded-[28px] border p-5 sm:p-6 min-h-[270px] flex flex-col justify-between cursor-pointer shadow-[0_4px_16px_rgba(43,37,35,0.05)] ${palette.bg} ${palette.border}`}
+                  <button
+                    key={g.name}
+                    type="button"
+                    onClick={() => onSelectTaskGroup(active ? null : g.name)}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#F43F5E] border-[#F43F5E] text-white'
+                        : 'bg-white border-[#EAE0D8] text-[#5C514B] hover:bg-[#FAF6F1]'
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div className="pt-1 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onTogglePin(item.id);
-                            }}
-                            aria-label="Yêu thích"
-                            className="p-2 rounded-full bg-white/80 hover:bg-white shadow-2xs transition cursor-pointer"
-                          >
-                            <Heart
-                              size={16}
-                              weight={pinned ? 'fill' : 'regular'}
-                              className={pinned ? 'text-[#F43F5E]' : 'text-[#7A6F68]'}
-                            />
-                          </button>
-                          <span className="text-[11px] font-mono font-medium text-[#7A6F68]/80">
-                            {item.id}
-                          </span>
-                        </div>
-                        <BentoSticker index={idx} />
-                      </div>
-
-                      <h3 className="text-[17px] sm:text-lg font-bold text-[#2B2523] leading-snug mb-2 line-clamp-2">
-                        {item.title || '(Chưa đặt tên)'}
-                      </h3>
-
-                      <p className="text-[13px] text-[#5C514B] line-clamp-3 leading-relaxed mb-4">
-                        {item.prompt_content}
-                      </p>
-
-                      {(tags.length > 0 || targetsCount > 0) && (
-                        <div className="flex flex-wrap gap-1.5 mb-4">
-                          {tags.slice(0, 3).map((t) => (
-                            <span
-                              key={t}
-                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${palette.badge}`}
-                            >
-                              {t}
-                            </span>
-                          ))}
-                          {targetsCount > 0 && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-white/85 text-[11px] font-semibold text-[#5C514B]">
-                              {targetsCount} mục thay đổi
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      onClick={(e) =>
-                        quickCopy(e, item.id, item.prompt_content, item.title)
-                      }
-                      className={`w-full py-3 px-4 rounded-full border text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer ${palette.button}`}
-                    >
-                      {copiedId === item.id ? (
-                        <Check size={15} weight="bold" />
-                      ) : (
-                        <CopySimple size={15} />
-                      )}
-                      <span>{copiedId === item.id ? 'Đã sao chép!' : 'Sao chép Prompt'}</span>
-                    </motion.button>
-                  </motion.div>
+                    {g.name}
+                  </button>
                 );
               })}
-
-              {/* 2x2 Summary Bento Cluster (matching mockup) */}
-              <div className="grid grid-cols-2 gap-3.5 min-h-[270px]">
-                <div className="rounded-[26px] bg-[#FFF5D6] border border-[#F5DF9D] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)]">
-                  <div className="text-3xl font-bold text-[#573B0B] tabular-nums">
-                    {prompts.length}
-                  </div>
-                  <div className="text-xs font-semibold text-[#854D0E] mt-1">Prompts</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onToggleOnlyPinned}
-                  className="rounded-[26px] bg-[#FFE7EC] border border-[#FBC5D0] hover:bg-[#FFD9E1] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
-                >
-                  <Heart size={24} weight="fill" className="text-[#E11D48] mb-1.5" />
-                  <div className="text-xs font-semibold text-[#881337]">
-                    {pinnedCount} Yêu thích
-                  </div>
-                </button>
-                <div className="rounded-[26px] bg-[#E4F2FE] border border-[#BFE0FA] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)]">
-                  <div className="text-2xl font-bold text-[#1E40AF] tabular-nums">
-                    {tagStats.length}
-                  </div>
-                  <div className="text-xs font-semibold text-[#1E3A8A] mt-1">Chuyên khoa</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenCreate}
-                  className="rounded-[26px] bg-[#F2EBFF] border border-[#DCCCF8] hover:bg-[#E9DCFF] p-5 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
-                >
-                  <Sparkle size={24} weight="duotone" className="text-[#6D28D9] mb-1.5" />
-                  <div className="text-xs font-semibold text-[#4C1D95]">Tạo thẻ mới</div>
-                </button>
-              </div>
             </div>
-          )}
+
+            {filteredPrompts.length === 0 ? (
+              <div className="max-w-lg mx-auto mt-8 bg-[#FFF5D6] border border-[#F5DF9D] rounded-3xl p-8 text-center space-y-4">
+                <div className="flex justify-center">
+                  <MedicalClipboardDoodle size={96} />
+                </div>
+                <h2 className="text-lg font-bold text-[#573B0B]">
+                  {prompts.length === 0
+                    ? 'Kho Prompt Y Khoa đang sẵn sàng!'
+                    : 'Không tìm thấy prompt phù hợp'}
+                </h2>
+                <p className="text-xs text-[#785923] leading-relaxed">
+                  {prompts.length === 0
+                    ? 'Vào Khu quản lý để thêm prompt mới hoặc đồng bộ từ Google Sheet.'
+                    : 'Thử đổi từ khóa hoặc bấm Xem tất cả để đặt lại bộ lọc.'}
+                </p>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={prompts.length === 0 ? onOpenManagement : onSelectAll}
+                  className="px-5 py-2.5 rounded-full bg-[#F43F5E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_3px_10px_rgba(244,63,94,0.28)] cursor-pointer"
+                >
+                  <Sparkle size={15} weight="duotone" />
+                  <span>{prompts.length === 0 ? 'Mở Khu quản lý' : 'Xem tất cả'}</span>
+                </motion.button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-5">
+                {filteredPrompts.map((item, idx) => {
+                  const palette = BENTO_PALETTES[idx % BENTO_PALETTES.length];
+                  const meta = getPromptMeta(item);
+                  const hasVariables = hasPromptVariables(item);
+                  const pinned = pinnedSet.has(item.id);
+
+                  return (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      whileHover={{ y: -3, rotate: idx % 2 === 0 ? 0.25 : -0.25 }}
+                      transition={{ duration: 0.2, delay: Math.min(idx * 0.02, 0.16) }}
+                      onClick={() => openCardDetail(item)}
+                      className={`min-w-0 w-full rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between gap-3 cursor-pointer shadow-[0_3px_14px_rgba(43,37,35,0.045)] ${palette.bg} ${palette.border}`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePin(item.id);
+                              }}
+                              aria-label="Yêu thích"
+                              className="p-1.5 rounded-full bg-white/80 hover:bg-white shadow-2xs transition cursor-pointer"
+                            >
+                              <Heart
+                                size={14}
+                                weight={pinned ? 'fill' : 'regular'}
+                                className={pinned ? 'text-[#F43F5E]' : 'text-[#7A6F68]'}
+                              />
+                            </button>
+
+                            {meta.status === 'recommended' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/85 text-[#166534] text-[10.5px] font-semibold">
+                                <SealCheck size={11} weight="fill" />
+                                Khuyên dùng
+                              </span>
+                            )}
+                            {meta.status === 'legacy' && (
+                              <span className="px-2 py-0.5 rounded-full bg-white/85 text-[#92400E] text-[10.5px] font-semibold">
+                                Bản cũ
+                              </span>
+                            )}
+                          </div>
+
+                          <BentoSticker index={idx} compact />
+                        </div>
+
+                        <h3 className="text-[15.5px] sm:text-base font-bold text-[#2B2523] leading-snug mb-1.5 line-clamp-2">
+                          {item.title || '(Chưa đặt tên)'}
+                        </h3>
+
+                        <p className="text-[12.5px] text-[#5C514B] line-clamp-2 leading-relaxed">
+                          {meta.purpose}
+                        </p>
+                      </div>
+
+                      {hasVariables ? (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCardDetail(item, { focusVariables: true });
+                          }}
+                          className={`w-full min-h-[44px] py-2.5 px-4 rounded-full border text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer ${palette.button}`}
+                        >
+                          <SlidersHorizontal size={15} weight="bold" />
+                          <span>Điền & sao chép</span>
+                        </motion.button>
+                      ) : (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={(e) =>
+                            quickCopy(e, item.id, item.prompt_content, item.title)
+                          }
+                          className={`w-full min-h-[44px] py-2.5 px-4 rounded-full border text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer ${palette.button}`}
+                        >
+                          {copiedId === item.id ? (
+                            <Check size={15} weight="bold" />
+                          ) : (
+                            <CopySimple size={15} />
+                          )}
+                          <span>{copiedId === item.id ? 'Đã sao chép!' : 'Sao chép'}</span>
+                        </motion.button>
+                      )}
+                    </motion.div>
+                  );
+                })}
+
+                {/* 2x2 Summary Bento Cluster (no duplicate Create button) */}
+                <div className="grid grid-cols-2 gap-3 min-h-[196px]">
+                  <div className="rounded-[24px] bg-[#FFF5D6] border border-[#F5DF9D] p-4 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)]">
+                    <div className="text-2xl font-bold text-[#573B0B] tabular-nums">
+                      {prompts.length}
+                    </div>
+                    <div className="text-xs font-semibold text-[#854D0E] mt-0.5">Prompts</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleOnlyRecommended}
+                    className="rounded-[24px] bg-[#DCFCE7]/70 border border-[#BBF7D0] hover:bg-[#DCFCE7] p-4 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
+                  >
+                    <SealCheck size={22} weight="fill" className="text-[#16A34A] mb-1" />
+                    <div className="text-xs font-semibold text-[#166534]">
+                      {recommendedCount} Khuyên dùng
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleOnlyPinned}
+                    className="rounded-[24px] bg-[#FFE7EC] border border-[#FBC5D0] hover:bg-[#FFD9E1] p-4 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
+                  >
+                    <Heart size={22} weight="fill" className="text-[#E11D48] mb-1" />
+                    <div className="text-xs font-semibold text-[#881337]">
+                      {pinnedCount} Yêu thích
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenManagement}
+                    className="rounded-[24px] bg-[#F2EBFF] border border-[#DCCCF8] hover:bg-[#E9DCFF] p-4 flex flex-col justify-center items-center text-center shadow-[0_3px_10px_rgba(43,37,35,0.03)] transition cursor-pointer"
+                  >
+                    <ShieldCheck size={22} weight="duotone" className="text-[#6D28D9] mb-1" />
+                    <div className="text-xs font-semibold text-[#4C1D95]">Quản lý</div>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </main>
       </div>
     </div>

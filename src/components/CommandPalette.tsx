@@ -1,32 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowsClockwise,
   BookOpenText,
   Check,
   CopySimple,
-  GearSix,
   KeyReturn,
   MagnifyingGlass,
   Notebook,
-  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
   SquaresFour,
 } from '@phosphor-icons/react';
 import type { PromptItem, UiStyle } from '../types/prompt';
-import { parseTags } from '../utils/promptUtils';
+import {
+  getPromptMeta,
+  hasPromptVariables,
+  matchesPromptSearch,
+  normalizeVietnamese,
+} from '../utils/promptUtils';
 
 interface CommandPaletteProps {
   open: boolean;
   prompts: PromptItem[];
   uiStyle: UiStyle;
-  canSync: boolean;
   onClose: () => void;
-  onSelectPrompt: (prompt: PromptItem) => void;
+  onSelectPrompt: (prompt: PromptItem, options?: { focusVariables?: boolean }) => void;
   onCopyPrompt: (prompt: PromptItem) => void;
-  onCreatePrompt: () => void;
-  onSync: () => void;
   onChangeStyle: (style: UiStyle) => void;
-  onOpenSettings: () => void;
+  onOpenManagement: () => void;
 }
 
 type PaletteEntry =
@@ -37,7 +38,7 @@ type PaletteEntry =
       label: string;
       hint: string;
       run: () => void;
-      icon: 'create' | 'sync' | 'journal' | 'bento' | 'editorial' | 'settings';
+      icon: 'journal' | 'bento' | 'editorial' | 'management';
     };
 
 export function CommandPalette(props: CommandPaletteProps) {
@@ -51,14 +52,11 @@ export function CommandPalette(props: CommandPaletteProps) {
 function CommandPaletteDialog({
   prompts,
   uiStyle,
-  canSync,
   onClose,
   onSelectPrompt,
   onCopyPrompt,
-  onCreatePrompt,
-  onSync,
   onChangeStyle,
-  onOpenSettings,
+  onOpenManagement,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -70,30 +68,19 @@ function CommandPaletteDialog({
   }, []);
 
   const entries: PaletteEntry[] = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const nq = normalizeVietnamese(query);
     const actions: PaletteEntry[] = [
-      {
-        kind: 'action',
-        id: 'act-create',
-        label: 'Tạo Prompt mới',
-        hint: 'Mở khung soạn prompt',
-        icon: 'create',
-        run: () => {
-          onClose();
-          onCreatePrompt();
-        },
-      },
-      ...(canSync
+      ...(uiStyle !== 'bento'
         ? [
             {
               kind: 'action' as const,
-              id: 'act-sync',
-              label: 'Đồng bộ từ Google Sheet',
-              hint: 'Cập nhật dữ liệu',
-              icon: 'sync' as const,
+              id: 'act-bento',
+              label: 'Đổi sang giao diện Bento Sticker',
+              hint: 'Thẻ pastel',
+              icon: 'bento' as const,
               run: () => {
+                onChangeStyle('bento');
                 onClose();
-                onSync();
               },
             },
           ]
@@ -104,25 +91,10 @@ function CommandPaletteDialog({
               kind: 'action' as const,
               id: 'act-journal',
               label: 'Đổi sang giao diện Sổ tay Kem & San hô',
-              hint: 'Mẫu 1',
+              hint: 'Sổ tay',
               icon: 'journal' as const,
               run: () => {
                 onChangeStyle('journal');
-                onClose();
-              },
-            },
-          ]
-        : []),
-      ...(uiStyle !== 'bento'
-        ? [
-            {
-              kind: 'action' as const,
-              id: 'act-bento',
-              label: 'Đổi sang giao diện Bento Sticker',
-              hint: 'Mẫu 2',
-              icon: 'bento' as const,
-              run: () => {
-                onChangeStyle('bento');
                 onClose();
               },
             },
@@ -134,7 +106,7 @@ function CommandPaletteDialog({
               kind: 'action' as const,
               id: 'act-editorial',
               label: 'Đổi sang giao diện Tạp chí Y học',
-              hint: 'Mẫu 3',
+              hint: 'Tạp chí',
               icon: 'editorial' as const,
               run: () => {
                 onChangeStyle('editorial');
@@ -145,46 +117,30 @@ function CommandPaletteDialog({
         : []),
       {
         kind: 'action',
-        id: 'act-settings',
-        label: 'Cài đặt kết nối Sheet & Backup',
-        hint: 'GAS URL / Export',
-        icon: 'settings',
+        id: 'act-management',
+        label: 'Mở Khu quản lý kho',
+        hint: 'Tạo, Sửa, Đồng bộ & Sao lưu',
+        icon: 'management',
         run: () => {
           onClose();
-          onOpenSettings();
+          onOpenManagement();
         },
       },
     ];
 
     const matchedPrompts: PaletteEntry[] = prompts
-      .filter((p) => {
-        if (!q) return true;
-        return [p.id, p.title, p.tags, p.prompt_content, p.owner]
-          .join(' ')
-          .toLowerCase()
-          .includes(q);
-      })
+      .filter((p) => matchesPromptSearch(p, query))
       .slice(0, 12)
       .map((p) => ({ kind: 'prompt', id: p.id, prompt: p }));
 
-    const matchedActions = q
+    const matchedActions = nq
       ? actions.filter((a) =>
-          (a.kind === 'action' ? `${a.label} ${a.hint}` : '').toLowerCase().includes(q)
+          normalizeVietnamese(a.kind === 'action' ? `${a.label} ${a.hint}` : '').includes(nq)
         )
       : actions;
 
     return [...matchedPrompts, ...matchedActions];
-  }, [
-    query,
-    prompts,
-    uiStyle,
-    canSync,
-    onClose,
-    onCreatePrompt,
-    onSync,
-    onChangeStyle,
-    onOpenSettings,
-  ]);
+  }, [query, prompts, uiStyle, onClose, onChangeStyle, onOpenManagement]);
 
   const safeIndex = entries.length > 0 ? Math.min(activeIndex, entries.length - 1) : 0;
 
@@ -204,9 +160,14 @@ function CommandPaletteDialog({
       if (target.kind === 'action') {
         target.run();
       } else if (e.ctrlKey || e.metaKey) {
-        onCopyPrompt(target.prompt);
-        setCopiedId(target.id);
-        setTimeout(() => onClose(), 260);
+        if (hasPromptVariables(target.prompt)) {
+          onSelectPrompt(target.prompt, { focusVariables: true });
+          onClose();
+        } else {
+          onCopyPrompt(target.prompt);
+          setCopiedId(target.id);
+          setTimeout(() => onClose(), 260);
+        }
       } else {
         onSelectPrompt(target.prompt);
         onClose();
@@ -244,7 +205,7 @@ function CommandPaletteDialog({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Tìm nhanh prompt, chuyên khoa hoặc đổi phong cách..."
+            placeholder="Tìm nhanh (ECG, điện tim, AVCN, quiz...) hoặc đổi giao diện"
             className="flex-1 bg-transparent text-sm text-[#2B2523] placeholder:text-[#9B8E86] focus:outline-none"
           />
           <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded border border-[#E7DDD5] text-[#8A7E77]">
@@ -261,7 +222,8 @@ function CommandPaletteDialog({
             entries.map((entry, idx) => {
               const isActive = idx === safeIndex;
               if (entry.kind === 'prompt') {
-                const tags = parseTags(entry.prompt.tags);
+                const meta = getPromptMeta(entry.prompt);
+                const hasVars = hasPromptVariables(entry.prompt);
                 return (
                   <div
                     key={entry.id}
@@ -288,11 +250,11 @@ function CommandPaletteDialog({
                         <div className="text-[13px] font-semibold text-[#2B2523] truncate">
                           {entry.prompt.title || '(Chưa đặt tên)'}
                         </div>
-                        {tags.length > 0 && (
-                          <div className="text-[11px] text-[#8A7E77] truncate">
-                            {tags.join(' · ')}
-                          </div>
-                        )}
+                        <div className="text-[11px] text-[#8A7E77] truncate">
+                          {meta.taskGroups.join(' · ')}
+                          {meta.status === 'recommended' ? ' · Khuyên dùng' : ''}
+                          {meta.status === 'legacy' ? ' · Bản cũ' : ''}
+                        </div>
                       </div>
                     </div>
 
@@ -300,14 +262,21 @@ function CommandPaletteDialog({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onCopyPrompt(entry.prompt);
-                        setCopiedId(entry.id);
-                        setTimeout(() => setCopiedId(null), 900);
+                        if (hasVars) {
+                          onSelectPrompt(entry.prompt, { focusVariables: true });
+                          onClose();
+                        } else {
+                          onCopyPrompt(entry.prompt);
+                          setCopiedId(entry.id);
+                          setTimeout(() => setCopiedId(null), 900);
+                        }
                       }}
-                      aria-label="Copy nhanh"
+                      aria-label={hasVars ? 'Điền & sao chép' : 'Copy nhanh'}
                       className="relative z-10 p-1.5 rounded-lg text-[#7A6F68] hover:text-[#E11D48] hover:bg-white cursor-pointer"
                     >
-                      {copiedId === entry.id ? (
+                      {hasVars ? (
+                        <SlidersHorizontal size={14} />
+                      ) : copiedId === entry.id ? (
                         <Check size={14} weight="bold" className="text-[#2563EB]" />
                       ) : (
                         <CopySimple size={14} />
@@ -332,12 +301,10 @@ function CommandPaletteDialog({
                     />
                   )}
                   <div className="relative z-10 flex items-center gap-2.5">
-                    {entry.icon === 'create' && <Plus size={15} className="text-[#E11D48]" />}
-                    {entry.icon === 'sync' && <ArrowsClockwise size={15} className="text-[#2563EB]" />}
                     {entry.icon === 'journal' && <Notebook size={15} className="text-[#E11D48]" />}
                     {entry.icon === 'bento' && <SquaresFour size={15} className="text-[#D97706]" />}
                     {entry.icon === 'editorial' && <BookOpenText size={15} className="text-[#C2410C]" />}
-                    {entry.icon === 'settings' && <GearSix size={15} className="text-[#7A6F68]" />}
+                    {entry.icon === 'management' && <ShieldCheck size={15} className="text-[#E11D48]" />}
                     <span className="text-[13px] font-medium text-[#2B2523]">
                       {entry.label}
                     </span>
@@ -357,7 +324,7 @@ function CommandPaletteDialog({
             <span className="inline-flex items-center gap-1">
               <KeyReturn size={12} /> Mở
             </span>
-            <span className="hidden sm:inline">Ctrl+Enter Copy</span>
+            <span className="hidden sm:inline">Ctrl+Enter Sao chép</span>
           </div>
           <span className="font-mono">{prompts.length} prompt</span>
         </div>

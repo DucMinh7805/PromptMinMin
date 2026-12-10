@@ -342,9 +342,11 @@ export function JournalNotebookDoodle() {
   );
 }
 
-export function BentoSticker({ index }: { index: number }) {
+export function BentoSticker({ index, compact = false }: { index: number; compact?: boolean }) {
   const kind = index % 5;
-  const cls = 'w-16 h-16 sm:w-[84px] sm:h-[84px] shrink-0 select-none';
+  const cls = compact
+    ? 'w-10 h-10 sm:w-11 sm:h-11 shrink-0 select-none'
+    : 'w-16 h-16 sm:w-[84px] sm:h-[84px] shrink-0 select-none';
 
   if (kind === 0) {
     // Smiling stethoscope with gentle sway + twinkling sparkle

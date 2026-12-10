@@ -8,6 +8,7 @@ interface QuickReplacePanelProps {
   onChange: (target: string, nextValue: string) => void;
   onReset: () => void;
   variant?: 'rose' | 'editorial';
+  autoFocusFirst?: boolean;
 }
 
 /**
@@ -19,6 +20,7 @@ export function QuickReplacePanel({
   onChange,
   onReset,
   variant = 'rose',
+  autoFocusFirst = false,
 }: QuickReplacePanelProps) {
   if (targets.length === 0) return null;
 
@@ -61,7 +63,7 @@ export function QuickReplacePanel({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-        {targets.map((target) => (
+        {targets.map((target, idx) => (
           <div key={target}>
             <label
               title={target}
@@ -71,6 +73,7 @@ export function QuickReplacePanel({
             </label>
             <input
               type="text"
+              autoFocus={autoFocusFirst && idx === 0}
               value={values[target] || ''}
               onChange={(e) => onChange(target, e.target.value)}
               placeholder="Để trống = giữ nguyên"

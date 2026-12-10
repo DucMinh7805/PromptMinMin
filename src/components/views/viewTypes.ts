@@ -1,7 +1,12 @@
-import type { AppConfig, PromptItem, SortMode, UiStyle } from '../../types/prompt';
+import type { AppConfig, PromptItem, SortMode, TaskGroup, UiStyle } from '../../types/prompt';
 
 export interface StatItem {
   name: string;
+  count: number;
+}
+
+export interface TaskGroupStat {
+  name: TaskGroup;
   count: number;
 }
 
@@ -10,34 +15,37 @@ export interface WorkspaceViewProps {
   onChangeStyle: (s: UiStyle) => void;
   config: AppConfig;
   syncing: boolean;
-  lastSync: string;
   prompts: PromptItem[];
   filteredPrompts: PromptItem[];
   selectedPrompt: PromptItem | null;
   pinnedSet: Set<string>;
   pinnedCount: number;
+  recommendedCount: number;
   onlyPinned: boolean;
+  onlyRecommended: boolean;
+  selectedTaskGroup: TaskGroup | null;
   selectedTags: string[];
   selectedOwner: string;
   searchQuery: string;
   sortMode: SortMode;
+  taskGroupStats: TaskGroupStat[];
   tagStats: StatItem[];
   ownerStats: StatItem[];
+  detailModalOpen: boolean;
   onSelectAll: () => void;
   onToggleOnlyPinned: () => void;
+  onToggleOnlyRecommended: () => void;
+  onSelectTaskGroup: (group: TaskGroup | null) => void;
   onToggleTag: (tag: string) => void;
   onSelectOwner: (owner: string) => void;
   onSearchChange: (q: string) => void;
   onSortChange: (s: SortMode) => void;
   onSelectPrompt: (prompt: PromptItem) => void;
-  onOpenDetailModal: (prompt: PromptItem) => void;
-  onOpenCreate: () => void;
-  onOpenEdit: (prompt: PromptItem) => void;
-  onDuplicate: (prompt: PromptItem) => void;
-  onDelete: (id: string) => Promise<void>;
+  onOpenDetailModal: (prompt: PromptItem, options?: { focusVariables?: boolean }) => void;
+  onSharePrompt: (prompt: PromptItem) => void;
   onTogglePin: (id: string) => void;
   onCopied: (label: string) => void;
-  onSync: () => void;
+  onCopyBlocked: (text: string, label: string) => void;
   onOpenPalette: () => void;
-  onOpenSettings: () => void;
+  onOpenManagement: () => void;
 }

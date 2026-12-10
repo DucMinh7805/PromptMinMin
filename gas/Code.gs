@@ -5,7 +5,10 @@
  */
 
 const SHEET_NAME = 'Prompts';
-const SECRET_KEY = '';
+// Nếu web công khai cho bạn bè đọc, để READ_KEY = '' và đặt WRITE_KEY (hoặc Script Property WRITE_KEY) để khóa quyền ghi.
+const READ_KEY = '';
+const WRITE_KEY = '';
+const SECRET_KEY = ''; // Tương thích ngược: nếu đặt thì khóa cả đọc và ghi
 const HEADERS = [
   'Mã',
   'Tiêu đề',
@@ -26,9 +29,37 @@ const HEADER_ALIASES = {
   variables: ['ô thay đổi', 'o thay doi', 'chỗ thay đổi', 'variables', 'placeholders', 'targets'],
 };
 
-function isAuthorized(key) {
-  if (!SECRET_KEY) return true;
-  return String(key || '') === SECRET_KEY;
+function getWriteKey() {
+  try {
+    const propKey = PropertiesService.getScriptProperties().getProperty('WRITE_KEY');
+    if (propKey) return String(propKey).trim();
+  } catch (e) {
+    // Ignore property access error
+  }
+  return String(WRITE_KEY || SECRET_KEY || '').trim();
+}
+
+function getReadKey() {
+  return String(READ_KEY || SECRET_KEY || '').trim();
+}
+
+function isReadAuthorized(key) {
+  const required = getReadKey();
+  if (!required) return true;
+  return String(key || '').trim() === required;
+}
+
+function isWriteAuthorized(key) {
+  const required = getWriteKey();
+  if (!required) return true;
+  return String(key || '').trim() === required;
+}
+
+/**
+ * Chạy 1 lần trong Apps Script Editor để đặt mã quản trị mà không cần ghi vào code.
+ */
+function setupWriteKey(newKey) {
+  PropertiesService.getScriptProperties().setProperty('WRITE_KEY', String(newKey || '').trim());
 }
 
 function jsonResponse(payload) {
@@ -132,12 +163,15 @@ function formatNow() {
 function doGet(e) {
   try {
     const key = (e && e.parameter && e.parameter.key) || '';
-    if (!isAuthorized(key)) {
+    if (!isReadAuthorized(key)) {
       return jsonResponse({ ok: false, error: 'Sai key truy cập.' });
     }
 
     const sheet = getOrCreateSheet();
     if (e && e.parameter && e.parameter.action === 'normalize_headers') {
+      if (!isWriteAuthorized(key)) {
+        return jsonResponse({ ok: false, error: 'Không có quyền ghi dữ liệu.' });
+      }
       normalizeVietnameseHeaders(sheet);
     }
 
@@ -205,11 +239,20 @@ function doPost(e) {
     const raw = (e && e.postData && e.postData.contents) || '{}';
     const payload = JSON.parse(raw);
 
-    if (!isAuthorized(payload.key)) {
+    if (!isReadAuthorized(payload.key)) {
       return jsonResponse({ ok: false, error: 'Sai key truy cập.' });
     }
 
     const action = payload.action || '';
+    const writeProtected = Boolean(getWriteKey());
+
+    if (action === 'verify_write') {
+      if (!isWriteAuthorized(payload.key)) {
+        return jsonResponse({ ok: false, writeProtected: writeProtected, error: 'Sai mã quản trị (WRITE_KEY).' });
+      }
+      return jsonResponse({ ok: true, writeProtected: writeProtected });
+    }
+
     const sheet = getOrCreateSheet();
     const headerMap = getHeaderMap(sheet);
 
@@ -218,6 +261,16 @@ function doPost(e) {
         ok: true,
         sheetName: sheet.getName(),
         count: Math.max(0, sheet.getLastRow() - 1),
+        writeProtected: writeProtected,
+      });
+    }
+
+    // Mọi thao tác ghi dữ liệu phải kiểm tra quyền ghi phía máy chủ
+    if (!isWriteAuthorized(payload.key)) {
+      return jsonResponse({
+        ok: false,
+        writeProtected: writeProtected,
+        error: 'Từ chối quyền ghi: Sai hoặc thiếu mã quản trị.',
       });
     }
 

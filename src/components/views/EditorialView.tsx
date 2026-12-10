@@ -1,24 +1,23 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowsClockwise,
+  ArrowRight,
   BookmarkSimple,
   Check,
   CopySimple,
-  GearSix,
   List,
   MagnifyingGlass,
-  PencilSimple,
-  Plus,
-  Trash,
+  ShareNetwork,
+  ShieldCheck,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import {
   applyTargetReplacements,
   copyToClipboard,
   formatDisplayDate,
+  getPromptMeta,
   parseChangeTargets,
-  parseTags,
 } from '../../utils/promptUtils';
 import { EditorialHeartLineArt, EtherealMLogo } from '../MedicalStickers';
 import { PromptBodyRenderer, QuickReplacePanel } from '../common/QuickReplacePanel';
@@ -30,54 +29,54 @@ export function EditorialView(props: WorkspaceViewProps) {
     uiStyle,
     onChangeStyle,
     config,
-    syncing,
     prompts,
     filteredPrompts,
     selectedPrompt,
     pinnedSet,
     pinnedCount,
     onlyPinned,
-    selectedTags,
+    onlyRecommended,
+    selectedTaskGroup,
     searchQuery,
-    tagStats,
+    taskGroupStats,
     onSelectAll,
     onToggleOnlyPinned,
-    onToggleTag,
+    onToggleOnlyRecommended,
+    onSelectTaskGroup,
     onSearchChange,
     onSelectPrompt,
-    onOpenCreate,
-    onOpenEdit,
-    onDelete,
+    onSharePrompt,
     onTogglePin,
     onCopied,
-    onSync,
-    onOpenSettings,
+    onCopyBlocked,
+    onOpenManagement,
   } = props;
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileReader, setMobileReader] = useState(false);
   const [prevPromptId, setPrevPromptId] = useState<string | null>(selectedPrompt?.id ?? null);
   const [replacements, setReplacements] = useState<Record<string, string>>({});
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copiedKind, setCopiedKind] = useState<'filled' | 'raw' | null>(null);
 
   const currentPromptId = selectedPrompt?.id ?? null;
   if (currentPromptId !== prevPromptId) {
     setPrevPromptId(currentPromptId);
-    setConfirmDelete(false);
     setReplacements({});
+    setCopiedKind(null);
   }
 
-  const isAll = !onlyPinned && selectedTags.length === 0;
-  const activeTags = useMemo(
-    () => parseTags(selectedPrompt?.tags || ''),
-    [selectedPrompt?.tags]
+  const isAll = !onlyPinned && !onlyRecommended && !selectedTaskGroup;
+  const selectedMeta = useMemo(
+    () => (selectedPrompt ? getPromptMeta(selectedPrompt) : null),
+    [selectedPrompt]
   );
 
   const activeTargets = useMemo(
     () => parseChangeTargets(selectedPrompt?.variables),
     [selectedPrompt?.variables]
   );
+  const hasVariables = activeTargets.length > 0;
+  const filledCount = activeTargets.filter((t) => Boolean(replacements[t]?.trim())).length;
 
   const finalPromptText = useMemo(
     () =>
@@ -87,20 +86,23 @@ export function EditorialView(props: WorkspaceViewProps) {
     [selectedPrompt, activeTargets, replacements]
   );
 
-  async function handleCopy(text: string, id: string, label: string) {
+  async function handleCopy(text: string, kind: 'filled' | 'raw', label: string) {
     const ok = await copyToClipboard(text);
-    if (!ok) return;
-    setCopiedId(id);
+    if (!ok) {
+      onCopyBlocked(text, label);
+      return;
+    }
+    setCopiedKind(kind);
     onCopied(label);
-    setTimeout(() => setCopiedId(null), 1500);
+    setTimeout(() => setCopiedKind(null), 1500);
   }
 
   const indexSidebar = (
-    <div className="h-full w-[232px] bg-[#FAF7F2] border-r border-[#EAE1D5] flex flex-col select-none">
+    <div className="h-full w-[236px] bg-[#FAF7F2] border-r border-[#EAE1D5] flex flex-col select-none">
       <div className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
         <div>
           <div className="px-2 mb-2 text-[10.5px] font-bold tracking-[0.08em] uppercase text-[#9A8F82]">
-            Danh mục chuyên khoa
+            Gom theo việc
           </div>
           <div className="space-y-0.5">
             <button
@@ -119,14 +121,29 @@ export function EditorialView(props: WorkspaceViewProps) {
               <span className="text-xs opacity-60">{prompts.length}</span>
             </button>
 
-            {tagStats.map((t) => {
-              const active = selectedTags.includes(t.name);
+            <button
+              type="button"
+              onClick={() => {
+                onToggleOnlyRecommended();
+                setMobileMenu(false);
+              }}
+              className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-[13px] transition cursor-pointer ${
+                onlyRecommended
+                  ? 'bg-[#DCFCE7] text-[#166534] font-semibold'
+                  : 'text-[#524940] hover:bg-[#F3EBE1]/60'
+              }`}
+            >
+              <span>Khuyên dùng</span>
+            </button>
+
+            {taskGroupStats.map((g) => {
+              const active = selectedTaskGroup === g.name;
               return (
                 <button
-                  key={t.name}
+                  key={g.name}
                   type="button"
                   onClick={() => {
-                    onToggleTag(t.name);
+                    onSelectTaskGroup(active ? null : g.name);
                     setMobileMenu(false);
                   }}
                   className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-[13px] transition cursor-pointer ${
@@ -135,8 +152,8 @@ export function EditorialView(props: WorkspaceViewProps) {
                       : 'text-[#524940] hover:bg-[#F3EBE1]/60'
                   }`}
                 >
-                  <span className="truncate">{t.name}</span>
-                  <span className="text-xs opacity-60">{t.count}</span>
+                  <span className="truncate">{g.name}</span>
+                  <span className="text-xs opacity-60">{g.count}</span>
                 </button>
               );
             })}
@@ -156,7 +173,6 @@ export function EditorialView(props: WorkspaceViewProps) {
                   type="button"
                   onClick={() => {
                     onSelectPrompt(p);
-                    setConfirmDelete(false);
                     setMobileMenu(false);
                     setMobileReader(true);
                   }}
@@ -175,7 +191,6 @@ export function EditorialView(props: WorkspaceViewProps) {
         </div>
       </div>
 
-      {/* Footer owner / sync */}
       <div className="p-4 border-t border-[#EAE1D5] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#2B2523] truncate">
@@ -186,34 +201,23 @@ export function EditorialView(props: WorkspaceViewProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
-          {config.mode === 'gas' && (
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={onSync}
-              title="Đồng bộ Sheet"
-              className="p-1.5 rounded-lg text-[#62584E] hover:bg-[#EDE4D8] cursor-pointer"
-            >
-              <ArrowsClockwise size={15} className={syncing ? 'animate-spin' : ''} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Cài đặt"
-            className="p-1.5 rounded-lg text-[#62584E] hover:bg-[#EDE4D8] cursor-pointer"
-          >
-            <GearSix size={15} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMenu(false);
+            onOpenManagement();
+          }}
+          title="Quản lý kho"
+          className="p-2 rounded-lg text-[#62584E] hover:bg-[#EDE4D8] cursor-pointer"
+        >
+          <ShieldCheck size={16} className="text-[#C2410C]" />
+        </button>
       </div>
     </div>
   );
 
   return (
     <div className="h-full flex flex-col bg-[#FDFBF7] text-[#1E293B] overflow-hidden">
-      {/* Header */}
       <header className="h-14 px-2.5 sm:px-6 bg-[#FDFBF7] border-b border-[#EAE1D5] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
@@ -242,7 +246,7 @@ export function EditorialView(props: WorkspaceViewProps) {
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm kiếm prompt y khoa..."
+            placeholder="Tìm kiếm (ECG, điện tim, AVCN...)"
             className="w-full h-9 pl-8.5 pr-7 text-xs rounded-lg bg-white border border-[#E5DACB] focus:outline-none focus:border-[#C2410C]"
           />
           {searchQuery && (
@@ -257,18 +261,6 @@ export function EditorialView(props: WorkspaceViewProps) {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {config.mode === 'gas' && (
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={onSync}
-              aria-label="Đồng bộ Sheet"
-              title="Đồng bộ Sheet"
-              className="lg:hidden p-1.5 rounded-lg bg-white border border-[#E5DACB] text-[#524940] cursor-pointer"
-            >
-              <ArrowsClockwise size={14} className={syncing ? 'animate-spin' : ''} />
-            </button>
-          )}
           <button
             type="button"
             onClick={onToggleOnlyPinned}
@@ -284,16 +276,14 @@ export function EditorialView(props: WorkspaceViewProps) {
             <span>({pinnedCount})</span>
           </button>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={onOpenCreate}
-            className="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            onClick={onOpenManagement}
+            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-[#E5DACB] hover:bg-[#FAF7F2] text-[#524940] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus size={14} weight="bold" />
-            <span className="sm:hidden">Mới</span>
-            <span className="hidden sm:inline">Viết mới</span>
-          </motion.button>
+            <ShieldCheck size={14} className="text-[#C2410C]" />
+            <span>Quản lý</span>
+          </button>
         </div>
       </header>
 
@@ -306,9 +296,7 @@ export function EditorialView(props: WorkspaceViewProps) {
           </div>
         )}
 
-        {/* Reading Sheet + Mobile Article Index */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 lg:px-8">
-          {/* Mobile Search & Article Picker */}
+        <main className="flex-1 min-w-0 overflow-y-auto p-3.5 sm:p-6 lg:px-8">
           <div className="lg:hidden w-full max-w-[1240px] mx-auto mb-4 space-y-2.5">
             <div className="relative">
               <MagnifyingGlass
@@ -319,7 +307,7 @@ export function EditorialView(props: WorkspaceViewProps) {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Tìm kiếm prompt y khoa..."
+                placeholder="Tìm kiếm (ECG, điện tim, AVCN...)"
                 className="w-full h-9 pl-8.5 pr-7 text-xs rounded-lg bg-white border border-[#E5DACB] focus:outline-none focus:border-[#C2410C]"
               />
               {searchQuery && (
@@ -347,30 +335,29 @@ export function EditorialView(props: WorkspaceViewProps) {
               <div className="space-y-2">
                 {filteredPrompts.map((p) => {
                   const active = selectedPrompt?.id === p.id;
-                  const tags = parseTags(p.tags);
+                  const meta = getPromptMeta(p);
                   return (
                     <button
                       key={p.id}
                       type="button"
                       onClick={() => {
                         onSelectPrompt(p);
-                        setConfirmDelete(false);
                         setMobileReader(true);
                       }}
                       className={`w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
-                        active
-                          ? 'bg-white border-[#C2410C] shadow-xs'
-                          : 'bg-white border-[#EAE1D5]'
+                        active ? 'bg-white border-[#C2410C] shadow-xs' : 'bg-white border-[#EAE1D5]'
                       }`}
                     >
                       <div className="text-[10px] font-bold tracking-[0.06em] uppercase text-[#C2410C] mb-1">
-                        {tags.slice(0, 2).join(' · ') || 'Lâm sàng'}
+                        {meta.taskGroups.join(' · ')}
+                        {meta.status === 'recommended' ? ' · Khuyên dùng' : ''}
+                        {meta.status === 'legacy' ? ' · Bản cũ' : ''}
                       </div>
-                      <div className="font-editorial text-base font-semibold text-[#1E293B] line-clamp-1">
+                      <div className="font-editorial text-base font-semibold text-[#1E293B] line-clamp-2">
                         {p.title || '(Chưa đặt tên)'}
                       </div>
                       <div className="text-xs text-[#62584E] line-clamp-2 mt-1">
-                        {p.prompt_content}
+                        {meta.purpose}
                       </div>
                     </button>
                   );
@@ -380,7 +367,7 @@ export function EditorialView(props: WorkspaceViewProps) {
           </div>
 
           <AnimatePresence mode="wait">
-            {!selectedPrompt ? (
+            {!selectedPrompt || !selectedMeta ? (
               <motion.div
                 key="empty"
                 initial={{ opacity: 0, y: 8 }}
@@ -400,28 +387,16 @@ export function EditorialView(props: WorkspaceViewProps) {
                       : 'Không tìm thấy prompt khớp bộ lọc'}
                   </h1>
                   <p className="text-sm text-[#62584E] leading-relaxed mb-6">
-                    {prompts.length === 0 ? (
-                      <>
-                        Chưa có mẫu prompt nào trong kho. Bạn có thể bấm <strong>Viết mới</strong>{' '}
-                        để tạo bản đầu tiên hoặc dán trực tiếp vào Google Sheet rồi bấm Sync.
-                      </>
-                    ) : (
-                      'Thử đổi từ khóa hoặc xóa bộ lọc đang chọn để xem toàn bộ prompt.'
-                    )}
+                    {prompts.length === 0
+                      ? 'Mở Khu quản lý để thêm prompt mới hoặc đồng bộ từ Google Sheet.'
+                      : 'Thử đổi từ khóa hoặc xóa bộ lọc đang chọn để xem toàn bộ prompt.'}
                   </p>
                   <button
                     type="button"
-                    onClick={prompts.length === 0 ? onOpenCreate : onSelectAll}
+                    onClick={prompts.length === 0 ? onOpenManagement : onSelectAll}
                     className="px-5 py-2.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
-                    {prompts.length === 0 ? (
-                      <>
-                        <Plus size={15} weight="bold" />
-                        Viết Prompt đầu tiên
-                      </>
-                    ) : (
-                      'Xem tất cả Prompt'
-                    )}
+                    {prompts.length === 0 ? 'Mở Khu quản lý' : 'Xem tất cả Prompt'}
                   </button>
                 </div>
               </motion.div>
@@ -436,15 +411,23 @@ export function EditorialView(props: WorkspaceViewProps) {
                   !mobileReader && filteredPrompts.length > 0 ? 'hidden lg:block' : ''
                 }`}
               >
-                {/* Vintage botanical anatomical heart engraving top-right */}
                 <div className="absolute right-2 top-2 sm:right-6 sm:top-4 opacity-40 sm:opacity-95">
                   <EditorialHeartLineArt />
                 </div>
 
-                {/* Eyebrow + Meta */}
                 <div className="relative z-10 pr-24 sm:pr-44 space-y-2 pb-6 border-b border-[#EFE7DC]">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C]">
-                    <span>{activeTags.join(' · ') || 'Lâm sàng'}</span>
+                    <span>{selectedMeta.taskGroups.join(' · ')}</span>
+                    {selectedMeta.status === 'recommended' && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] normal-case tracking-normal">
+                        Khuyên dùng
+                      </span>
+                    )}
+                    {selectedMeta.status === 'legacy' && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] normal-case tracking-normal">
+                        Bản cũ
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-[#8D8175]">
                     {selectedPrompt.id}
@@ -455,9 +438,33 @@ export function EditorialView(props: WorkspaceViewProps) {
                   <h1 className="font-editorial text-xl sm:text-[30px] font-semibold text-[#1E293B] leading-tight pt-1">
                     {selectedPrompt.title}
                   </h1>
+                  <p className="text-xs text-[#62584E]">{selectedMeta.purpose}</p>
                 </div>
 
-                {/* Template body */}
+                {selectedMeta.status === 'legacy' && (
+                  <div className="mt-5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#92400E]">
+                    <div className="flex items-center gap-2">
+                      <WarningCircle size={16} weight="fill" className="shrink-0 text-[#D97706]" />
+                      <span>Đây là bản cũ — có bản Khuyên dùng mới gọn hơn.</span>
+                    </div>
+                    {selectedMeta.replacedById && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const replacement = prompts.find(
+                            (p) => p.id === selectedMeta.replacedById
+                          );
+                          if (replacement) onSelectPrompt(replacement);
+                        }}
+                        className="px-3 py-1 rounded-lg bg-white text-[#92400E] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <span>Xem bản khuyên dùng</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className="py-6 space-y-4">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C2410C]">
@@ -466,25 +473,11 @@ export function EditorialView(props: WorkspaceViewProps) {
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
-                        onClick={() =>
-                          handleCopy(
-                            finalPromptText,
-                            selectedPrompt.id,
-                            selectedPrompt.title
-                          )
-                        }
-                        className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                          copiedId === selectedPrompt.id
-                            ? 'bg-[#2563EB] text-white'
-                            : 'bg-[#F3EBE1] text-[#9A3412] hover:bg-[#EADBC8]'
-                        }`}
+                        onClick={() => onSharePrompt(selectedPrompt)}
+                        className="px-2.5 py-1 rounded-md bg-[#F3EBE1] text-[#62584E] hover:text-[#1E293B] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        {copiedId === selectedPrompt.id ? (
-                          <Check size={13} weight="bold" />
-                        ) : (
-                          <CopySimple size={13} />
-                        )}
-                        {copiedId === selectedPrompt.id ? 'Đã chép' : 'Sao chép'}
+                        <ShareNetwork size={13} />
+                        <span>Chia sẻ</span>
                       </button>
                       <button
                         type="button"
@@ -497,44 +490,6 @@ export function EditorialView(props: WorkspaceViewProps) {
                         />
                         {pinnedSet.has(selectedPrompt.id) ? 'Đã lưu' : 'Lưu'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenEdit(selectedPrompt)}
-                        className="text-xs text-[#62584E] hover:text-[#1E293B] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <PencilSimple size={14} />
-                        Sửa
-                      </button>
-                      {!confirmDelete ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete(true)}
-                          className="text-xs text-[#8D8175] hover:text-[#C2410C] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash size={14} />
-                          Xóa
-                        </button>
-                      ) : (
-                        <span className="text-xs inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await onDelete(selectedPrompt.id);
-                              setConfirmDelete(false);
-                            }}
-                            className="font-semibold text-[#C2410C] cursor-pointer"
-                          >
-                            Xác nhận
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(false)}
-                            className="text-[#8D8175] cursor-pointer"
-                          >
-                            Hủy
-                          </button>
-                        </span>
-                      )}
                     </div>
                   </div>
 
@@ -557,31 +512,57 @@ export function EditorialView(props: WorkspaceViewProps) {
                   </div>
                 </div>
 
-                {/* Bottom Copy Bar */}
-                <div className="pt-5 border-t border-[#EFE7DC] flex items-center justify-end">
+                <div className="pt-5 border-t border-[#EFE7DC] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                  {hasVariables && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          selectedPrompt.prompt_content,
+                          'raw',
+                          `${selectedPrompt.title} (Mẫu gốc)`
+                        )
+                      }
+                      className={`h-10 px-4 rounded-lg text-xs font-semibold border inline-flex items-center justify-center gap-2 cursor-pointer ${
+                        copiedKind === 'raw'
+                          ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#1D4ED8]'
+                          : 'bg-white border-[#E5DACB] text-[#524940] hover:bg-[#FAF7F2]'
+                      }`}
+                    >
+                      {copiedKind === 'raw' ? (
+                        <Check size={14} weight="bold" />
+                      ) : (
+                        <CopySimple size={14} />
+                      )}
+                      <span>{copiedKind === 'raw' ? 'Đã chép mẫu gốc' : 'Sao chép mẫu gốc'}</span>
+                    </button>
+                  )}
+
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() =>
-                      handleCopy(
-                        finalPromptText,
-                        selectedPrompt.id,
-                        selectedPrompt.title
-                      )
+                      handleCopy(finalPromptText, 'filled', selectedPrompt.title)
                     }
-                    className={`h-10 px-6 rounded-lg text-xs font-semibold inline-flex items-center gap-2 text-white shrink-0 cursor-pointer ${
-                      copiedId === selectedPrompt.id
+                    className={`h-10 px-6 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-2 text-white shrink-0 cursor-pointer ${
+                      copiedKind === 'filled'
                         ? 'bg-[#2563EB]'
                         : 'bg-[#C2410C] hover:bg-[#9A3412]'
                     }`}
                   >
-                    {copiedId === selectedPrompt.id ? (
+                    {copiedKind === 'filled' ? (
                       <Check size={15} weight="bold" />
                     ) : (
                       <CopySimple size={15} />
                     )}
                     <span>
-                      {copiedId === selectedPrompt.id ? 'Đã sao chép!' : 'Sao chép Prompt'}
+                      {copiedKind === 'filled'
+                        ? 'Đã sao chép!'
+                        : hasVariables
+                          ? filledCount > 0
+                            ? `Sao chép bản đã điền (${filledCount}/${activeTargets.length})`
+                            : 'Sao chép bản đã điền'
+                          : 'Sao chép Prompt'}
                     </span>
                   </motion.button>
                 </div>
